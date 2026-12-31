@@ -1,36 +1,34 @@
 extends CharacterBody3D
 
-const SPEED := 6.0
-const JUMP_VELOCITY := 5.0
-const GRAVITY := 14.0
-const SEND_INTERVAL := 0.05
+const WALK_SPEED := 5.5
+const RUN_SPEED := 8.5
+const JUMP_VELOCITY := 5.5
+const GRAVITY := 18.0
+const PICKUP_DISTANCE := 4.5
 
-var player_id: int = 1
-var send_timer := 0.0
-var remote_target_position := Vector3.ZERO
-var remote_target_yaw := 0.0
-var is_local_player := false
+var camera_pivot: Node3D
+var camera: Camera3D
+var hand_socket: Marker3D
+var held_cube: RigidBody3D
+var pitch := -0.22
+var mouse_sensitivity := 0.0025
 
 func _ready() -> void:
-	_build_visuals()
-	remote_target_position = global_position
+	_build_character()
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
-func setup(id: int, local_player: bool) -> void:
-	player_id = id
-	is_local_player = local_player
-	name = "Player_%d" % id
-
-func _build_visuals() -> void:
+func _build_character() -> void:
 	var body_mesh := MeshInstance3D.new()
 	var capsule := CapsuleMesh.new()
 	capsule.radius = 0.42
 	capsule.height = 1.8
 	body_mesh.mesh = capsule
 	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(0.18 + float(player_id % 3) * 0.2, 0.55, 0.9 - float(player_id % 2) * 0.25)
+	material.albedo_color = Color("#e5b46a")
 	body_mesh.material_override = material
 	body_mesh.position.y = 0.9
 	add_child(body_mesh)
+
 	var collider := CollisionShape3D.new()
 	var shape := CapsuleShape3D.new()
 	shape.radius = 0.42
@@ -38,54 +36,86 @@ func _build_visuals() -> void:
 	collider.shape = shape
 	collider.position.y = 0.9
 	add_child(collider)
-	var label := Label3D.new()
-	label.text = "Игрок %d" % player_id
-	label.position.y = 2.0
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.font_size = 32
-	add_child(label)
-	if is_local_player:
-		var follow_camera := Camera3D.new()
-		follow_camera.position = Vector3(0, 3.2, 6.5)
-		follow_camera.rotation_degrees = Vector3(-18, 0, 0)
-		follow_camera.current = true
-		add_child(follow_camera)
+
+	camera_pivot = Node3D.new()
+	camera_pivot.position = Vector3(0, 1.55, 0)
+	add_child(camera_pivot)
+	camera = Camera3D.new()
+	camera.position = Vector3(0, 0.5, 6.5)
+	camera.rotation.x = pitch
+	camera.current = true
+	camera_pivot.add_child(camera)
+
+	hand_socket = Marker3D.new()
+	hand_socket.name = "HandSocket"
+	hand_socket.position = Vector3(0.65, 1.1, -1.0)
+	add_child(hand_socket)
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		rotate_y(-event.relative.x * mouse_sensitivity)
+		pitch = clamp(pitch - event.relative.y * mouse_sensitivity, -0.9, 0.35)
+		camera.rotation.x = pitch
+	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _physics_process(delta: float) -> void:
-	if is_local_player:
-		_process_local_movement(delta)
-	else:
-		global_position = global_position.lerp(remote_target_position, min(1.0, delta * 12.0))
-		rotation.y = lerp_angle(rotation.y, remote_target_yaw, min(1.0, delta * 12.0))
-
-func _process_local_movement(delta: float) -> void:
-	var input_dir := Vector2.ZERO
-	input_dir.x = Input.get_action_strength("move_right") - Input.get_action_strength("move_left")
-	input_dir.y = Input.get_action_strength("move_back") - Input.get_action_strength("move_forward")
-	var direction := Vector3(input_dir.x, 0.0, input_dir.y).normalized()
-	if direction.length() > 0.01:
-		velocity.x = direction.x * SPEED
-		velocity.z = direction.z * SPEED
-		rotation.y = atan2(-direction.x, -direction.z)
-	else:
-		velocity.x = move_toward(velocity.x, 0.0, SPEED * 5.0 * delta)
-		velocity.z = move_toward(velocity.z, 0.0, SPEED * 5.0 * delta)
 	if not is_on_floor():
 		velocity.y -= GRAVITY * delta
 	elif Input.is_action_just_pressed("jump"):
 		velocity.y = JUMP_VELOCITY
-	move_and_slide()
-	send_timer += delta
-	if send_timer >= SEND_INTERVAL and multiplayer.has_multiplayer_peer():
-		send_timer = 0.0
-		rpc_unreliable("receive_transform", global_position, rotation.y)
 
-@rpc("any_peer", "call_remote", "unreliable")
-func receive_transform(pos: Vector3, yaw: float) -> void:
-	if is_local_player:
+	var input_vector := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var direction := (global_transform.basis * Vector3(input_vector.x, 0, input_vector.y)).normalized()
+	var speed := RUN_SPEED if Input.is_action_pressed("sprint") else WALK_SPEED
+	if direction.length() > 0.01:
+		velocity.x = direction.x * speed
+		velocity.z = direction.z * speed
+	else:
+		velocity.x = move_toward(velocity.x, 0.0, WALK_SPEED * 7.0 * delta)
+		velocity.z = move_toward(velocity.z, 0.0, WALK_SPEED * 7.0 * delta)
+	move_and_slide()
+
+	if Input.is_action_just_pressed("interact"):
+		_interact_with_cube()
+	if Input.is_action_just_pressed("drop") and held_cube:
+		_drop_cube(true)
+
+func _interact_with_cube() -> void:
+	if held_cube:
+		_drop_cube(false)
 		return
-	remote_target_position = pos
-	remote_target_yaw = yaw
-	# The dedicated server relays client movement to all other players.
-	if multiplayer.is_server():
-		rpc_unreliable("receive_transform", pos, yaw)
+	var origin := camera.global_position
+	var direction := -camera.global_transform.basis.z
+	var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * PICKUP_DISTANCE)
+	query.exclude = [get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty():
+		get_tree().current_scene.set_status("Рядом нет куба. Подойдите ближе и посмотрите на него.")
+		return
+	var target = hit.collider
+	if target is RigidBody3D and target.has_method("set_carried"):
+		held_cube = target
+		held_cube.set_carried(true, hand_socket)
+		get_tree().current_scene.set_status("В руках: %s. Нажмите E, чтобы положить, или Q, чтобы бросить." % held_cube.cube_display_name)
+	else:
+		get_tree().current_scene.set_status("Это нельзя подобрать.")
+
+func _drop_cube(throw_it: bool) -> void:
+	if not is_instance_valid(held_cube):
+		held_cube = null
+		return
+	var cube := held_cube
+	held_cube = null
+	cube.set_carried(false, null)
+	cube.global_position = hand_socket.global_position
+	if throw_it:
+		cube.apply_central_impulse(-camera.global_transform.basis.z * 7.0 + Vector3.UP * 2.0)
+		get_tree().current_scene.set_status("Куб выброшен. Попробуйте попасть им в другой куб!")
+	else:
+		get_tree().current_scene.set_status("Куб отпущен.")
+
+func _exit_tree() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
