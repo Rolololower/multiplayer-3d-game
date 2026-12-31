@@ -44,6 +44,12 @@ func _build_visuals() -> void:
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.font_size = 32
 	add_child(label)
+	if is_local_player:
+		var follow_camera := Camera3D.new()
+		follow_camera.position = Vector3(0, 3.2, 6.5)
+		follow_camera.rotation_degrees = Vector3(-18, 0, 0)
+		follow_camera.current = true
+		add_child(follow_camera)
 
 func _physics_process(delta: float) -> void:
 	if is_local_player:
@@ -80,3 +86,6 @@ func receive_transform(pos: Vector3, yaw: float) -> void:
 		return
 	remote_target_position = pos
 	remote_target_yaw = yaw
+	# The dedicated server relays client movement to all other players.
+	if multiplayer.is_server():
+		rpc_unreliable("receive_transform", pos, yaw)
