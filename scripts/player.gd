@@ -96,6 +96,23 @@ func _update_inventory_hud() -> void:
 	if root != null and root.has_method("set_inventory_status"):
 		root.call("set_inventory_status", "Инвентарь (%d/%d): %s" % [inventory_capacity, INVENTORY_MAX_SLOTS, " | ".join(descriptions)])
 
+func _use_special_cube() -> void:
+	var cube := _get_active_cube()
+	if not is_instance_valid(cube):
+		_set_status("Возьми специальный куб в активную руку.")
+		return
+	if cube.cube_kind != "InventoryCore":
+		_set_status("Этот куб нельзя использовать для расширения инвентаря.")
+		return
+	if inventory_capacity >= INVENTORY_MAX_SLOTS:
+		_set_status("Инвентарь уже достиг максимума — 6 слотов.")
+		return
+	var unlocked_slot := inventory_capacity + 1
+	_set_active_cube(null)
+	cube.queue_free()
+	unlock_next_inventory_slot()
+	_set_status("Ядро расширения использовано! Открыт слот %d из %d." % [unlocked_slot, INVENTORY_MAX_SLOTS])
+
 func _store_active_cube() -> void:
 	var cube := _get_active_cube()
 	if not is_instance_valid(cube):
@@ -186,6 +203,8 @@ func _physics_process(delta: float) -> void:
 		_drop_active_cube(true)
 	if Input.is_action_just_pressed("store_inventory"):
 		_store_active_cube()
+	if Input.is_action_just_pressed("use_special_cube"):
+		_use_special_cube()
 	for i in range(6):
 		if Input.is_action_just_pressed("inventory_slot_%d" % [i + 1]):
 			_retrieve_inventory_cube(i)
