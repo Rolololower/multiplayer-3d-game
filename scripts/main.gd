@@ -125,7 +125,7 @@ func _build_hud() -> void:
 	title.add_theme_font_size_override("font_size", 20)
 	layout.add_child(title)
 	var controls := Label.new()
-	controls.text = "WASD — движение | Shift — рывок | Space — прыжок\nE — взять / положить | F — сменить руку | Q — бросить"
+	controls.text = "WASD — движение | Shift — рывок | Space — прыжок\nE — взять / положить | F — сменить руку | Q — бросить\nG — убрать куб в инвентарь | 1–6 — достать куб"
 	layout.add_child(controls)
 	inventory_label = Label.new()
 	inventory_label.text = "Инвентарь (1/6): 1: — | 2: 🔒 | 3: 🔒 | 4: 🔒 | 5: 🔒 | 6: 🔒"
