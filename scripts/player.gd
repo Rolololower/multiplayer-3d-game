@@ -20,9 +20,14 @@ var mouse_sensitivity := 0.0025
 var dash_time_left := 0.0
 var dash_cooldown_left := 0.0
 var dash_direction := Vector3.ZERO
+var inventory_root: Node3D
+var inventory_slots: Array[GameCube] = []
+var inventory_capacity := 1
+const INVENTORY_MAX_SLOTS := 6
 
 func _ready() -> void:
 	_build_character()
+	_build_inventory()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _build_character() -> void:
@@ -62,6 +67,74 @@ func _build_character() -> void:
 	right_hand_socket.name = "RightHand"
 	right_hand_socket.position = Vector3(0.65, 1.05, -0.95)
 	add_child(right_hand_socket)
+
+func _build_inventory() -> void:
+	inventory_root = Node3D.new()
+	inventory_root.name = "InventoryStorage"
+	add_child(inventory_root)
+	inventory_slots.resize(INVENTORY_MAX_SLOTS)
+	_update_inventory_hud()
+
+func unlock_next_inventory_slot() -> bool:
+	if inventory_capacity >= INVENTORY_MAX_SLOTS:
+		return false
+	inventory_capacity += 1
+	_update_inventory_hud()
+	_set_status("Открыт слот инвентаря %d из %d." % [inventory_capacity, INVENTORY_MAX_SLOTS])
+	return true
+
+func _update_inventory_hud() -> void:
+	var descriptions: Array[String] = []
+	for i in range(INVENTORY_MAX_SLOTS):
+		if i >= inventory_capacity:
+			descriptions.append("%d: 🔒" % [i + 1])
+	elif is_instance_valid(inventory_slots[i]):
+			descriptions.append("%d: %s" % [i + 1, inventory_slots[i].cube_display_name])
+		else:
+			descriptions.append("%d: —" % [i + 1])
+	var root := get_tree().current_scene
+	if root != null and root.has_method("set_inventory_status"):
+		root.call("set_inventory_status", "Инвентарь (%d/%d): %s" % [inventory_capacity, INVENTORY_MAX_SLOTS, " | ".join(descriptions)])
+
+func _store_active_cube() -> void:
+	var cube := _get_active_cube()
+	if not is_instance_valid(cube):
+		_set_status("В активной руке нет куба для инвентаря.")
+		return
+	var free_slot := -1
+	for i in range(inventory_capacity):
+		if not is_instance_valid(inventory_slots[i]):
+			free_slot = i
+			break
+	if free_slot == -1:
+		_set_status("Инвентарь заполнен. Откройте дополнительные слоты или освободите место.")
+		return
+	_set_active_cube(null)
+	cube.set_carried(false, null)
+	cube.reparent(inventory_root)
+	cube.position = Vector3.ZERO
+	cube.freeze = true
+	cube.visible = false
+	inventory_slots[free_slot] = cube
+	_update_inventory_hud()
+	_set_status("%s помещён в слот %d." % [cube.cube_display_name, free_slot + 1])
+
+func _retrieve_inventory_cube(slot_index: int) -> void:
+	if slot_index < 0 or slot_index >= inventory_capacity:
+		return
+	if is_instance_valid(_get_active_cube()):
+		_set_status("Сначала освободи активную руку.")
+		return
+	var cube := inventory_slots[slot_index]
+	if not is_instance_valid(cube):
+		_set_status("Этот слот пуст.")
+		return
+	inventory_slots[slot_index] = null
+	_set_active_cube(cube)
+	cube.visible = true
+	cube.set_carried(true, _get_active_socket())
+	_update_inventory_hud()
+	_set_status("%s взят из слота %d." % [cube.cube_display_name, slot_index + 1])
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -111,6 +184,11 @@ func _physics_process(delta: float) -> void:
 		_interact_with_cube()
 	if Input.is_action_just_pressed("drop"):
 		_drop_active_cube(true)
+	if Input.is_action_just_pressed("store_inventory"):
+		_store_active_cube()
+	for i in range(6):
+		if Input.is_action_just_pressed("inventory_slot_%d" % [i + 1]):
+			_retrieve_inventory_cube(i)
 
 func _active_hand_name() -> String:
 	return "правая" if active_hand == 1 else "левая"
