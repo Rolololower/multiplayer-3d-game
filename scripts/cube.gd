@@ -6,6 +6,7 @@ class_name GameCube
 @export var cube_color := Color.WHITE
 
 var carried := false
+var merge_locked := false
 
 func _ready() -> void:
 	name = "Cube_" + cube_kind
@@ -41,28 +42,35 @@ func _build_shape() -> void:
 	label.modulate = Color("#17202a")
 	add_child(label)
 
-func set_carried(value: bool, hand: Node3D) -> void:
+func set_carried(value: bool, hand: Node3D = null) -> void:
 	carried = value
 	freeze = value
 	sleeping = false
-	if value and hand:
+	if value and hand != null:
 		reparent(hand)
 		position = Vector3.ZERO
 		rotation = Vector3.ZERO
 	else:
-		var cube_root := get_tree().current_scene.get_node("Cubes")
-		if get_parent() != cube_root:
+		var root := get_tree().current_scene
+		var cube_root := root.get_node_or_null("Cubes") if root != null else null
+		if cube_root != null and get_parent() != cube_root:
 			reparent(cube_root)
 		freeze = false
 		linear_velocity = Vector3.ZERO
 		angular_velocity = Vector3.ZERO
 
+func begin_merge() -> void:
+	merge_locked = true
+	freeze = true
+	linear_velocity = Vector3.ZERO
+	angular_velocity = Vector3.ZERO
+
 func _on_body_entered(body: Node) -> void:
-	if carried or not body is GameCube:
+	if carried or merge_locked or not body is GameCube:
 		return
 	var other := body as GameCube
-	if other.carried:
+	if other.carried or other.merge_locked:
 		return
 	var root := get_tree().current_scene
-	if root.has_method("try_combine"):
-		root.try_combine(self, other)
+	if root != null and root.has_method("try_combine"):
+		root.call_deferred("try_combine", self, other)
