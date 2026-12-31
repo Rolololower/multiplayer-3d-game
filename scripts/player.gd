@@ -1,7 +1,9 @@
 extends CharacterBody3D
 
 const WALK_SPEED := 5.5
-const RUN_SPEED := 8.5
+const DASH_SPEED := 13.0
+const DASH_DURATION := 0.18
+const DASH_COOLDOWN := 0.9
 const JUMP_VELOCITY := 5.5
 const GRAVITY := 18.0
 const PICKUP_DISTANCE := 4.5
@@ -15,6 +17,9 @@ var right_cube: GameCube
 var active_hand := 0 # 0 — левая, 1 — правая
 var pitch := -0.22
 var mouse_sensitivity := 0.0025
+var dash_time_left := 0.0
+var dash_cooldown_left := 0.0
+var dash_direction := Vector3.ZERO
 
 func _ready() -> void:
 	_build_character()
@@ -69,6 +74,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _physics_process(delta: float) -> void:
+	dash_cooldown_left = maxf(0.0, dash_cooldown_left - delta)
+	dash_time_left = maxf(0.0, dash_time_left - delta)
+
 	if not is_on_floor():
 		velocity.y -= GRAVITY * delta
 	elif Input.is_action_just_pressed("jump"):
@@ -76,10 +84,21 @@ func _physics_process(delta: float) -> void:
 
 	var input_vector := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var direction := (global_transform.basis * Vector3(input_vector.x, 0, input_vector.y)).normalized()
-	var speed := RUN_SPEED if Input.is_action_pressed("sprint") else WALK_SPEED
-	if direction.length() > 0.01:
-		velocity.x = direction.x * speed
-		velocity.z = direction.z * speed
+
+	# Shift запускает короткий рывок, а не постоянный бег.
+	if Input.is_action_just_pressed("dash") and dash_cooldown_left <= 0.0:
+		dash_direction = direction if direction.length() > 0.01 else -global_transform.basis.z
+		dash_direction.y = 0.0
+		dash_direction = dash_direction.normalized()
+		dash_time_left = DASH_DURATION
+		dash_cooldown_left = DASH_COOLDOWN
+
+	if dash_time_left > 0.0:
+		velocity.x = dash_direction.x * DASH_SPEED
+		velocity.z = dash_direction.z * DASH_SPEED
+	elif direction.length() > 0.01:
+		velocity.x = direction.x * WALK_SPEED
+		velocity.z = direction.z * WALK_SPEED
 	else:
 		velocity.x = move_toward(velocity.x, 0.0, WALK_SPEED * 7.0 * delta)
 		velocity.z = move_toward(velocity.z, 0.0, WALK_SPEED * 7.0 * delta)
