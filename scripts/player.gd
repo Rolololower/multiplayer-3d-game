@@ -9,7 +9,7 @@ const PICKUP_DISTANCE := 4.5
 var camera_pivot: Node3D
 var camera: Camera3D
 var hand_socket: Marker3D
-var held_cube: RigidBody3D
+var held_cube: GameCube
 var pitch := -0.22
 var mouse_sensitivity := 0.0025
 
@@ -96,8 +96,8 @@ func _interact_with_cube() -> void:
 		get_tree().current_scene.set_status("Рядом нет куба. Подойдите ближе и посмотрите на него.")
 		return
 	var target = hit.collider
-	if target is RigidBody3D and target.has_method("set_carried"):
-		held_cube = target
+	if target is GameCube:
+		held_cube = target as GameCube
 		held_cube.set_carried(true, hand_socket)
 		get_tree().current_scene.set_status("В руках: %s. Нажмите E, чтобы положить, или Q, чтобы бросить." % held_cube.cube_display_name)
 	else:
