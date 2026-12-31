@@ -7,11 +7,14 @@ const MAX_PLAYERS := 3
 var players_root: Node3D
 var cubes_root: Node3D
 var status_label: Label
+var merging := false
+
+# Рецепты хранятся в одном направлении: порядок столкновения не важен.
 var recipes := {
-	"Earth+Water": {"result": "Mud", "name": "Грязевой куб"},
-	"Fire+Metal": {"result": "HotMetal", "name": "Раскалённый металл"},
-	"Fire+Earth": {"result": "Lava", "name": "Лавовый куб"},
-	"Water+Fire": {"result": "Steam", "name": "Паровой куб"}
+	"Earth+Water": {"result": "Mud"},
+	"Fire+Metal": {"result": "HotMetal"},
+	"Fire+Earth": {"result": "Lava"},
+	"Fire+Water": {"result": "Steam"}
 }
 var cube_names := {
 	"Earth": "Земля", "Water": "Вода", "Metal": "Металл",
@@ -24,7 +27,6 @@ var cube_colors := {
 	"Mud": Color("#65513e"), "HotMetal": Color("#f0a34a"),
 	"Lava": Color("#d94a26"), "Steam": Color("#cbdce8")
 }
-var merging := false
 
 func _ready() -> void:
 	_setup_input()
@@ -33,9 +35,9 @@ func _ready() -> void:
 	_spawn_starting_cubes()
 	var player := PLAYER_SCENE.instantiate() as CharacterBody3D
 	player.name = "Player"
-	add_child(player)
+	players_root.add_child(player)
 	player.global_position = Vector3(0, 1.25, 4)
-	status_label.text = "Добро пожаловать! Подберите два куба и попробуйте объединить их."
+	set_status("Подберите куб клавишей E. Нажмите F, чтобы переключить руку, и подберите второй.")
 
 func _setup_input() -> void:
 	_add_key_action("move_forward", KEY_W)
@@ -46,6 +48,7 @@ func _setup_input() -> void:
 	_add_key_action("sprint", KEY_SHIFT)
 	_add_key_action("interact", KEY_E)
 	_add_key_action("drop", KEY_Q)
+	_add_key_action("switch_hand", KEY_F)
 
 func _add_key_action(action: String, key: Key) -> void:
 	if not InputMap.has_action(action):
@@ -104,7 +107,7 @@ func _build_hud() -> void:
 	add_child(layer)
 	var panel := PanelContainer.new()
 	panel.position = Vector2(18, 18)
-	panel.custom_minimum_size = Vector2(390, 0)
+	panel.custom_minimum_size = Vector2(430, 0)
 	layer.add_child(panel)
 	var layout := VBoxContainer.new()
 	layout.add_theme_constant_override("separation", 6)
@@ -114,7 +117,7 @@ func _build_hud() -> void:
 	title.add_theme_font_size_override("font_size", 20)
 	layout.add_child(title)
 	var controls := Label.new()
-	controls.text = "WASD — движение  |  Shift — бег  |  Space — прыжок\nE — подобрать / отпустить  |  Q — выбросить"
+	controls.text = "WASD — движение | Shift — бег | Space — прыжок\nE — взять / положить | F — сменить руку | Q — бросить"
 	layout.add_child(controls)
 	status_label = Label.new()
 	status_label.text = "Загрузка..."
@@ -122,21 +125,21 @@ func _build_hud() -> void:
 	layout.add_child(status_label)
 
 func _spawn_starting_cubes() -> void:
-	var starts := [
-		["Earth", Vector3(-4, 2.0, 0)],
-		["Water", Vector3(-1, 2.0, -2)],
-		["Metal", Vector3(3, 2.0, 0)],
-		["Fire", Vector3(5, 2.0, -3)],
-		["Earth", Vector3(0, 2.0, -6)],
-		["Water", Vector3(3, 2.0, -7)]
+	var starts: Array[Dictionary] = [
+		{"kind": "Earth", "position": Vector3(-4, 2.0, 0)},
+		{"kind": "Water", "position": Vector3(-1, 2.0, -2)},
+		{"kind": "Metal", "position": Vector3(3, 2.0, 0)},
+		{"kind": "Fire", "position": Vector3(5, 2.0, -3)},
+		{"kind": "Earth", "position": Vector3(0, 2.0, -6)},
+		{"kind": "Water", "position": Vector3(3, 2.0, -7)}
 	]
 	for item in starts:
-		spawn_cube(item[0], item[1])
+		spawn_cube(str(item["kind"]), item["position"])
 
-func spawn_cube(kind: String, at_position: Vector3) -> RigidBody3D:
+func spawn_cube(kind: String, at_position: Vector3) -> GameCube:
 	var cube := CUBE_SCENE.instantiate() as GameCube
 	cube.cube_kind = kind
-	cube.cube_display_name = cube_names.get(kind, kind)
+	cube.cube_display_name = str(cube_names.get(kind, kind))
 	cube.cube_color = cube_colors.get(kind, Color.WHITE)
 	cubes_root.add_child(cube)
 	cube.global_position = at_position
@@ -148,21 +151,30 @@ func try_combine(first: GameCube, second: GameCube) -> void:
 		return
 	if first == second or first.is_queued_for_deletion() or second.is_queued_for_deletion():
 		return
+	if first.carried or second.carried:
+		return
 	if first.get_parent() != cubes_root or second.get_parent() != cubes_root:
 		return
-	var key := str(first.cube_kind) + "+" + str(second.cube_kind)
-	var reverse_key := str(second.cube_kind) + "+" + str(first.cube_kind)
-	var recipe: Dictionary = recipes.get(key, recipes.get(reverse_key, {}))
-	if recipe.is_empty():
+
+	var kinds: Array[String] = [first.cube_kind, second.cube_kind]
+	kinds.sort()
+	var recipe_key := "%s+%s" % [kinds[0], kinds[1]]
+	if not recipes.has(recipe_key):
 		return
+
 	merging = true
-	var result_kind: String = recipe.result
+	first.begin_merge()
+	second.begin_merge()
+	var result_kind: String = str(recipes[recipe_key]["result"])
 	var result_position := (first.global_position + second.global_position) * 0.5
+	var inherited_velocity := (first.linear_velocity + second.linear_velocity) * 0.25
 	first.queue_free()
 	second.queue_free()
 	var result_cube := spawn_cube(result_kind, result_position + Vector3.UP * 0.35)
-	status_label.text = "Получено: %s! Кубы объединились." % cube_names.get(result_kind, result_kind)
+	result_cube.linear_velocity = inherited_velocity
+	set_status("Получено: %s! Кубы объединились." % cube_names.get(result_kind, result_kind))
 	merging = false
 
 func set_status(message: String) -> void:
-	status_label.text = message
+	if is_instance_valid(status_label):
+		status_label.text = message
