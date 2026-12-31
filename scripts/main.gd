@@ -15,18 +15,21 @@ var recipes := {
 	"Earth+Water": {"result": "Mud"},
 	"Fire+Metal": {"result": "HotMetal"},
 	"Fire+Earth": {"result": "Lava"},
-	"Fire+Water": {"result": "Steam"}
+	"Fire+Water": {"result": "Steam"},
+		"Metal+Mud": {"result": "InventoryCore"}
 }
 var cube_names := {
 	"Earth": "Земля", "Water": "Вода", "Metal": "Металл",
 	"Fire": "Огонь", "Mud": "Грязь", "HotMetal": "Раскалённый металл",
-	"Lava": "Лава", "Steam": "Пар"
+	"Lava": "Лава", "Steam": "Пар",
+		"InventoryCore": "Ядро расширения инвентаря"
 }
 var cube_colors := {
 	"Earth": Color("#8b6845"), "Water": Color("#3d9fe8"),
 	"Metal": Color("#aeb8c2"), "Fire": Color("#ef6535"),
 	"Mud": Color("#65513e"), "HotMetal": Color("#f0a34a"),
-	"Lava": Color("#d94a26"), "Steam": Color("#cbdce8")
+	"Lava": Color("#d94a26"), "Steam": Color("#cbdce8"),
+		"InventoryCore": Color("#b48cff")
 }
 
 func _ready() -> void:
@@ -51,6 +54,7 @@ func _setup_input() -> void:
 	_add_key_action("drop", KEY_Q)
 	_add_key_action("switch_hand", KEY_F)
 	_add_key_action("store_inventory", KEY_G)
+	_add_key_action("use_special_cube", KEY_R)
 	_add_key_action("inventory_slot_1", KEY_1)
 	_add_key_action("inventory_slot_2", KEY_2)
 	_add_key_action("inventory_slot_3", KEY_3)
@@ -125,7 +129,7 @@ func _build_hud() -> void:
 	title.add_theme_font_size_override("font_size", 20)
 	layout.add_child(title)
 	var controls := Label.new()
-	controls.text = "WASD — движение | Shift — рывок | Space — прыжок\nE — взять / положить | F — сменить руку | Q — бросить\nG — убрать куб в инвентарь | 1–6 — достать куб"
+	controls.text = "WASD — движение | Shift — рывок | Space — прыжок\nE — взять / положить | F — сменить руку | Q — бросить\nG — убрать куб в инвентарь | R — использовать ядро расширения\n1–6 — достать куб"
 	layout.add_child(controls)
 	inventory_label = Label.new()
 	inventory_label.text = "Инвентарь (1/6): 1: — | 2: 🔒 | 3: 🔒 | 4: 🔒 | 5: 🔒 | 6: 🔒"
