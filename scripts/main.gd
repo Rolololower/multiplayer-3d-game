@@ -31,7 +31,7 @@ func _ready() -> void:
 	_build_world()
 	_build_hud()
 	_spawn_starting_cubes()
-	var player := PLAYER_SCENE.instantiate()
+	var player := PLAYER_SCENE.instantiate() as CharacterBody3D
 	player.name = "Player"
 	add_child(player)
 	player.global_position = Vector3(0, 1.25, 4)
