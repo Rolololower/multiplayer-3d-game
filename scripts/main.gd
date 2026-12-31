@@ -45,7 +45,7 @@ func _setup_input() -> void:
 	_add_key_action("move_left", KEY_A)
 	_add_key_action("move_right", KEY_D)
 	_add_key_action("jump", KEY_SPACE)
-	_add_key_action("sprint", KEY_SHIFT)
+	_add_key_action("dash", KEY_SHIFT)
 	_add_key_action("interact", KEY_E)
 	_add_key_action("drop", KEY_Q)
 	_add_key_action("switch_hand", KEY_F)
@@ -117,7 +117,7 @@ func _build_hud() -> void:
 	title.add_theme_font_size_override("font_size", 20)
 	layout.add_child(title)
 	var controls := Label.new()
-	controls.text = "WASD — движение | Shift — бег | Space — прыжок\nE — взять / положить | F — сменить руку | Q — бросить"
+	controls.text = "WASD — движение | Shift — рывок | Space — прыжок\nE — взять / положить | F — сменить руку | Q — бросить"
 	layout.add_child(controls)
 	status_label = Label.new()
 	status_label.text = "Загрузка..."
