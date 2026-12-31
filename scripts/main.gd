@@ -149,6 +149,10 @@ func _on_server_disconnected() -> void:
 
 func _on_peer_connected(id: int) -> void:
 	print("Peer connected: ", id)
+	# Tell the newly joined client about everyone already in the session.
+	for existing_id in multiplayer.get_peers():
+		rpc_id(id, "spawn_player", existing_id)
+	# Then announce the new player to every peer, including the server.
 	rpc("spawn_player", id)
 
 func _on_peer_disconnected(id: int) -> void:
