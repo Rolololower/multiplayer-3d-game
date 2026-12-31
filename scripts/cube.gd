@@ -1,4 +1,5 @@
 extends RigidBody3D
+class_name GameCube
 
 @export var cube_kind := "Earth"
 @export var cube_display_name := "Куб"
@@ -49,17 +50,19 @@ func set_carried(value: bool, hand: Node3D) -> void:
 		position = Vector3.ZERO
 		rotation = Vector3.ZERO
 	else:
-		if get_parent() != get_tree().current_scene.get_node("Cubes"):
-			reparent(get_tree().current_scene.get_node("Cubes"))
+		var cube_root := get_tree().current_scene.get_node("Cubes")
+		if get_parent() != cube_root:
+			reparent(cube_root)
 		freeze = false
 		linear_velocity = Vector3.ZERO
 		angular_velocity = Vector3.ZERO
 
 func _on_body_entered(body: Node) -> void:
-	if carried or not body is RigidBody3D or not body.has_method("set_carried"):
+	if carried or not body is GameCube:
 		return
-	if body.carried:
+	var other := body as GameCube
+	if other.carried:
 		return
 	var root := get_tree().current_scene
 	if root.has_method("try_combine"):
-		root.try_combine(self, body)
+		root.try_combine(self, other)
