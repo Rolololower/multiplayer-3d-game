@@ -134,7 +134,7 @@ func _spawn_starting_cubes() -> void:
 		spawn_cube(item[0], item[1])
 
 func spawn_cube(kind: String, at_position: Vector3) -> RigidBody3D:
-	var cube := CUBE_SCENE.instantiate()
+	var cube := CUBE_SCENE.instantiate() as GameCube
 	cube.cube_kind = kind
 	cube.cube_display_name = cube_names.get(kind, kind)
 	cube.cube_color = cube_colors.get(kind, Color.WHITE)
@@ -143,7 +143,7 @@ func spawn_cube(kind: String, at_position: Vector3) -> RigidBody3D:
 	cube.set_meta("game_root", self)
 	return cube
 
-func try_combine(first: RigidBody3D, second: RigidBody3D) -> void:
+func try_combine(first: GameCube, second: GameCube) -> void:
 	if merging or not is_instance_valid(first) or not is_instance_valid(second):
 		return
 	if first == second or first.is_queued_for_deletion() or second.is_queued_for_deletion():
