@@ -7,6 +7,7 @@ const MAX_PLAYERS := 3
 var players_root: Node3D
 var cubes_root: Node3D
 var status_label: Label
+var inventory_label: Label
 var merging := false
 
 # Рецепты хранятся в одном направлении: порядок столкновения не важен.
@@ -49,6 +50,13 @@ func _setup_input() -> void:
 	_add_key_action("interact", KEY_E)
 	_add_key_action("drop", KEY_Q)
 	_add_key_action("switch_hand", KEY_F)
+	_add_key_action("store_inventory", KEY_G)
+	_add_key_action("inventory_slot_1", KEY_1)
+	_add_key_action("inventory_slot_2", KEY_2)
+	_add_key_action("inventory_slot_3", KEY_3)
+	_add_key_action("inventory_slot_4", KEY_4)
+	_add_key_action("inventory_slot_5", KEY_5)
+	_add_key_action("inventory_slot_6", KEY_6)
 
 func _add_key_action(action: String, key: Key) -> void:
 	if not InputMap.has_action(action):
@@ -119,6 +127,10 @@ func _build_hud() -> void:
 	var controls := Label.new()
 	controls.text = "WASD — движение | Shift — рывок | Space — прыжок\nE — взять / положить | F — сменить руку | Q — бросить"
 	layout.add_child(controls)
+	inventory_label = Label.new()
+	inventory_label.text = "Инвентарь (1/6): 1: — | 2: 🔒 | 3: 🔒 | 4: 🔒 | 5: 🔒 | 6: 🔒"
+	inventory_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	layout.add_child(inventory_label)
 	status_label = Label.new()
 	status_label.text = "Загрузка..."
 	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -174,6 +186,10 @@ func try_combine(first: GameCube, second: GameCube) -> void:
 	result_cube.linear_velocity = inherited_velocity
 	set_status("Получено: %s! Кубы объединились." % cube_names.get(result_kind, result_kind))
 	merging = false
+
+func set_inventory_status(message: String) -> void:
+	if is_instance_valid(inventory_label):
+		inventory_label.text = message
 
 func set_status(message: String) -> void:
 	if is_instance_valid(status_label):
