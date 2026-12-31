@@ -88,7 +88,7 @@ func _update_inventory_hud() -> void:
 	for i in range(INVENTORY_MAX_SLOTS):
 		if i >= inventory_capacity:
 			descriptions.append("%d: 🔒" % [i + 1])
-	elif is_instance_valid(inventory_slots[i]):
+		elif is_instance_valid(inventory_slots[i]):
 			descriptions.append("%d: %s" % [i + 1, inventory_slots[i].cube_display_name])
 		else:
 			descriptions.append("%d: —" % [i + 1])
