@@ -34,7 +34,7 @@ func _ready() -> void:
 	var player := PLAYER_SCENE.instantiate()
 	player.name = "Player"
 	add_child(player)
-	player.global_position = Vector3(0, 1.2, 4)
+	player.global_position = Vector3(0, 1.25, 4)
 	status_label.text = "Добро пожаловать! Подберите два куба и попробуйте объединить их."
 
 func _setup_input() -> void:
@@ -123,12 +123,12 @@ func _build_hud() -> void:
 
 func _spawn_starting_cubes() -> void:
 	var starts := [
-		["Earth", Vector3(-4, 1.2, 0)],
-		["Water", Vector3(-1, 1.2, -2)],
-		["Metal", Vector3(3, 1.2, 0)],
-		["Fire", Vector3(5, 1.2, -3)],
-		["Earth", Vector3(0, 1.2, -6)],
-		["Water", Vector3(3, 1.2, -7)]
+		["Earth", Vector3(-4, 2.0, 0)],
+		["Water", Vector3(-1, 2.0, -2)],
+		["Metal", Vector3(3, 2.0, 0)],
+		["Fire", Vector3(5, 2.0, -3)],
+		["Earth", Vector3(0, 2.0, -6)],
+		["Water", Vector3(3, 2.0, -7)]
 	]
 	for item in starts:
 		spawn_cube(item[0], item[1])
