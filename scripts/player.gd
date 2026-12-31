@@ -8,8 +8,11 @@ const PICKUP_DISTANCE := 4.5
 
 var camera_pivot: Node3D
 var camera: Camera3D
-var hand_socket: Marker3D
-var held_cube: GameCube
+var left_hand_socket: Marker3D
+var right_hand_socket: Marker3D
+var left_cube: GameCube
+var right_cube: GameCube
+var active_hand := 0 # 0 — левая, 1 — правая
 var pitch := -0.22
 var mouse_sensitivity := 0.0025
 
@@ -46,17 +49,21 @@ func _build_character() -> void:
 	camera.current = true
 	camera_pivot.add_child(camera)
 
-	hand_socket = Marker3D.new()
-	hand_socket.name = "HandSocket"
-	hand_socket.position = Vector3(0.65, 1.1, -1.0)
-	add_child(hand_socket)
+	left_hand_socket = Marker3D.new()
+	left_hand_socket.name = "LeftHand"
+	left_hand_socket.position = Vector3(-0.65, 1.05, -0.95)
+	add_child(left_hand_socket)
+	right_hand_socket = Marker3D.new()
+	right_hand_socket.name = "RightHand"
+	right_hand_socket.position = Vector3(0.65, 1.05, -0.95)
+	add_child(right_hand_socket)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		rotate_y(-event.relative.x * mouse_sensitivity)
 		pitch = clamp(pitch - event.relative.y * mouse_sensitivity, -0.9, 0.35)
 		camera.rotation.x = pitch
-	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -78,44 +85,72 @@ func _physics_process(delta: float) -> void:
 		velocity.z = move_toward(velocity.z, 0.0, WALK_SPEED * 7.0 * delta)
 	move_and_slide()
 
+	if Input.is_action_just_pressed("switch_hand"):
+		active_hand = 1 - active_hand
+		_set_status("Активная рука: %s." % _active_hand_name())
 	if Input.is_action_just_pressed("interact"):
 		_interact_with_cube()
-	if Input.is_action_just_pressed("drop") and held_cube:
-		_drop_cube(true)
+	if Input.is_action_just_pressed("drop"):
+		_drop_active_cube(true)
+
+func _active_hand_name() -> String:
+	return "правая" if active_hand == 1 else "левая"
+
+func _get_active_cube() -> GameCube:
+	return right_cube if active_hand == 1 else left_cube
+
+func _set_active_cube(cube: GameCube) -> void:
+	if active_hand == 1:
+		right_cube = cube
+	else:
+		left_cube = cube
+
+func _get_active_socket() -> Marker3D:
+	return right_hand_socket if active_hand == 1 else left_hand_socket
 
 func _interact_with_cube() -> void:
-	if held_cube:
-		_drop_cube(false)
+	if is_instance_valid(_get_active_cube()):
+		_drop_active_cube(false)
 		return
+
 	var origin := camera.global_position
 	var direction := -camera.global_transform.basis.z
 	var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * PICKUP_DISTANCE)
 	query.exclude = [get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if hit.is_empty():
-		get_tree().current_scene.set_status("Рядом нет куба. Подойдите ближе и посмотрите на него.")
+		_set_status("Не вижу куб. Подойдите ближе и наведите на него камеру.")
 		return
+
 	var target = hit.collider
 	if target is GameCube:
-		held_cube = target as GameCube
-		held_cube.set_carried(true, hand_socket)
-		get_tree().current_scene.set_status("В руках: %s. Нажмите E, чтобы положить, или Q, чтобы бросить." % held_cube.cube_display_name)
+		var cube := target as GameCube
+		if cube.carried or cube.is_queued_for_deletion():
+			return
+		_set_active_cube(cube)
+		cube.set_carried(true, _get_active_socket())
+		_set_status("%s рука: %s. F — сменить руку, E — положить, Q — бросить." % [_active_hand_name().capitalize(), cube.cube_display_name])
 	else:
-		get_tree().current_scene.set_status("Это нельзя подобрать.")
+		_set_status("Это нельзя подобрать.")
 
-func _drop_cube(throw_it: bool) -> void:
-	if not is_instance_valid(held_cube):
-		held_cube = null
+func _drop_active_cube(throw_it: bool) -> void:
+	var cube := _get_active_cube()
+	if not is_instance_valid(cube):
+		_set_status("В активной руке нет куба.")
 		return
-	var cube := held_cube
-	held_cube = null
+	_set_active_cube(null)
 	cube.set_carried(false, null)
-	cube.global_position = hand_socket.global_position
+	cube.global_position = _get_active_socket().global_position
 	if throw_it:
 		cube.apply_central_impulse(-camera.global_transform.basis.z * 7.0 + Vector3.UP * 2.0)
-		get_tree().current_scene.set_status("Куб выброшен. Попробуйте попасть им в другой куб!")
+		_set_status("Куб выброшен! Попробуйте попасть им в другой куб.")
 	else:
-		get_tree().current_scene.set_status("Куб отпущен.")
+		_set_status("Куб отпущен.")
+
+func _set_status(message: String) -> void:
+	var root := get_tree().current_scene
+	if root != null and root.has_method("set_status"):
+		root.call("set_status", message)
 
 func _exit_tree() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
