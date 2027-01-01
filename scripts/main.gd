@@ -89,20 +89,17 @@ func _build_world() -> void:
 	var island := StaticBody3D.new()
 	island.name = "Island"
 	var ground_mesh := MeshInstance3D.new()
-	var cylinder := CylinderMesh.new()
-	cylinder.top_radius = 18.0
-	cylinder.bottom_radius = 19.0
-	cylinder.height = 2.0
-	ground_mesh.mesh = cylinder
+	var ground_box := BoxMesh.new()
+	ground_box.size = Vector3(38.0, 2.0, 38.0)
+	ground_mesh.mesh = ground_box
 	var ground_mat := StandardMaterial3D.new()
 	ground_mat.albedo_color = Color("#65945c")
 	ground_mat.roughness = 1.0
 	ground_mesh.material_override = ground_mat
 	island.add_child(ground_mesh)
 	var ground_collision := CollisionShape3D.new()
-	var ground_shape := CylinderShape3D.new()
-	ground_shape.radius = 18.5
-	ground_shape.height = 2.0
+	var ground_shape := BoxShape3D.new()
+	ground_shape.size = Vector3(38.0, 2.0, 38.0)
 	ground_collision.shape = ground_shape
 	island.add_child(ground_collision)
 	add_child(island)
