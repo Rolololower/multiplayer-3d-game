@@ -24,6 +24,9 @@ var pitch := -0.22
 var mouse_sensitivity := 0.0025
 var dash_time_left := 0.0
 var dash_cooldown_left := 0.0
+var health := 100.0
+var damage_invulnerability := 0.0
+const MAX_HEALTH := 100.0
 var dash_direction := Vector3.ZERO
 var inventory_root: Node3D
 var inventory_slots: Array[GameCube] = []
@@ -173,7 +176,21 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			camera_distance = minf(CAMERA_MAX_DISTANCE, camera_distance + CAMERA_ZOOM_STEP)
 
+func take_damage(amount: float) -> void:
+	if amount <= 0.0 or damage_invulnerability > 0.0:
+		return
+	health = maxf(0.0, health - amount)
+	damage_invulnerability = 0.75
+	if health <= 0.0:
+		health = MAX_HEALTH
+		global_position = Vector3(0, 1.25, 4)
+		velocity = Vector3.ZERO
+		_set_status("Страж одолел тебя. Ты вернулся на стартовую площадку.")
+	else:
+		_set_status("Удар Стража! Здоровье: %d / %d." % [int(health), int(MAX_HEALTH)])
+
 func _physics_process(delta: float) -> void:
+	damage_invulnerability = maxf(0.0, damage_invulnerability - delta)
 	var camera_target := Vector3(0, lerpf(0.05, 0.35, camera_distance / CAMERA_MAX_DISTANCE), camera_distance)
 	camera.position = camera.position.lerp(camera_target, minf(1.0, delta * 12.0))
 	body_mesh.visible = camera_distance > 0.65
@@ -275,6 +292,7 @@ func _drop_active_cube(throw_it: bool) -> void:
 	cube.set_carried(false, null)
 	cube.global_position = _get_active_socket().global_position
 	if throw_it:
+		cube.mark_thrown_by_player()
 		cube.apply_central_impulse(-camera.global_transform.basis.z * 7.0 + Vector3.UP * 2.0)
 		_set_status("Куб выброшен! Попробуйте попасть им в другой куб.")
 	else:
