@@ -78,31 +78,65 @@ func _build_world() -> void:
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	environment.ambient_light_energy = 0.8
+	environment.fog_enabled = true
+	environment.fog_light_color = Color("#a9b8c8")
+	environment.fog_density = 0.009
 	world_env.environment = environment
 	add_child(world_env)
 
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-52, -28, 0)
-	sun.light_energy = 1.25
+	sun.light_energy = 1.15
 	add_child(sun)
 
+	# Основа острова — массивная квадратная каменная платформа.
 	var island := StaticBody3D.new()
 	island.name = "Island"
 	var ground_mesh := MeshInstance3D.new()
 	var ground_box := BoxMesh.new()
-	ground_box.size = Vector3(38.0, 2.0, 38.0)
+	ground_box.size = Vector3(36.0, 2.0, 36.0)
 	ground_mesh.mesh = ground_box
 	var ground_mat := StandardMaterial3D.new()
-	ground_mat.albedo_color = Color("#65945c")
+	ground_mat.albedo_color = Color("#626d7a")
 	ground_mat.roughness = 1.0
 	ground_mesh.material_override = ground_mat
 	island.add_child(ground_mesh)
 	var ground_collision := CollisionShape3D.new()
 	var ground_shape := BoxShape3D.new()
-	ground_shape.size = Vector3(38.0, 2.0, 38.0)
+	ground_shape.size = Vector3(36.0, 2.0, 36.0)
 	ground_collision.shape = ground_shape
 	island.add_child(ground_collision)
 	add_child(island)
+
+	# Каменная мозаика на верхней поверхности.
+	var tile_materials: Array[StandardMaterial3D] = []
+	for color_value in ["#8993a0", "#808b98", "#929ba6", "#778391"]:
+		var tile_material := StandardMaterial3D.new()
+		tile_material.albedo_color = Color(color_value)
+		tile_material.roughness = 1.0
+		tile_materials.append(tile_material)
+	for x in range(-8, 9):
+		for z in range(-8, 9):
+			var tile := MeshInstance3D.new()
+			var tile_mesh := BoxMesh.new()
+			tile_mesh.size = Vector3(2.08, 0.14, 2.08)
+			tile.mesh = tile_mesh
+			tile.position = Vector3(float(x) * 2.08, 1.04, float(z) * 2.08)
+			tile.material_override = tile_materials[posmod(x * 3 + z * 5, tile_materials.size())]
+			island.add_child(tile)
+
+	# Дополнительные выступающие плиты создают ступенчатый силуэт по краям.
+	var edge_material := StandardMaterial3D.new()
+	edge_material.albedo_color = Color("#707b88")
+	edge_material.roughness = 1.0
+	for i in range(-7, 8, 2):
+		for side in [-1.0, 1.0]:
+			_add_island_slab(island, Vector3(float(i) * 2.1, 0.62, side * 18.5), Vector3(2.0, 0.75, 1.8), edge_material)
+			_add_island_slab(island, Vector3(side * 18.5, 0.62, float(i) * 2.1), Vector3(1.8, 0.75, 2.0), edge_material)
+
+	# Две небольшие технологические станции на противоположных углах.
+	_add_industrial_station(island, Vector3(-13.0, 1.0, 12.5), true)
+	_add_industrial_station(island, Vector3(12.5, 1.0, -13.0), false)
 
 	players_root = Node3D.new()
 	players_root.name = "Players"
@@ -110,6 +144,57 @@ func _build_world() -> void:
 	cubes_root = Node3D.new()
 	cubes_root.name = "Cubes"
 	add_child(cubes_root)
+
+func _add_island_slab(parent: Node3D, at: Vector3, dimensions: Vector3, material: Material) -> void:
+	var slab := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = dimensions
+	slab.mesh = mesh
+	slab.position = at
+	slab.material_override = material
+	parent.add_child(slab)
+
+func _add_industrial_station(parent: Node3D, at: Vector3, has_furnace: bool) -> void:
+	var station := Node3D.new()
+	station.position = at
+	parent.add_child(station)
+
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color("#343e49")
+	dark.metallic = 0.55
+	dark.roughness = 0.72
+	var steel := StandardMaterial3D.new()
+	steel.albedo_color = Color("#687582")
+	steel.metallic = 0.35
+	steel.roughness = 0.8
+	var glow := StandardMaterial3D.new()
+	glow.albedo_color = Color("#ff7138")
+	glow.emission_enabled = true
+	glow.emission = Color("#ff4b1f")
+	glow.emission_energy_multiplier = 1.8
+
+	_add_station_box(station, Vector3(0, 0.25, 0), Vector3(3.0, 0.5, 2.2), dark)
+	_add_station_box(station, Vector3(0, 1.0, 0), Vector3(2.2, 1.1, 1.7), steel)
+	_add_station_box(station, Vector3(0, 1.0, 0.91), Vector3(1.15, 0.65, 0.08), glow if has_furnace else dark)
+	_add_station_box(station, Vector3(-0.95, 1.8, -0.45), Vector3(0.55, 0.65, 0.55), dark)
+	_add_station_box(station, Vector3(0.0, 1.85, -0.45), Vector3(0.55, 0.8, 0.55), dark)
+	_add_station_box(station, Vector3(0.95, 1.8, -0.45), Vector3(0.55, 0.65, 0.55), dark)
+	if has_furnace:
+		var light := OmniLight3D.new()
+		light.position = Vector3(0, 1.0, 1.25)
+		light.light_color = Color("#ff7138")
+		light.light_energy = 1.1
+		light.omni_range = 5.0
+		station.add_child(light)
+
+func _add_station_box(parent: Node3D, at: Vector3, dimensions: Vector3, material: Material) -> void:
+	var part := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = dimensions
+	part.mesh = mesh
+	part.position = at
+	part.material_override = material
+	parent.add_child(part)
 
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
@@ -139,12 +224,36 @@ func _build_hud() -> void:
 
 func _spawn_starting_cubes() -> void:
 	var starts: Array[Dictionary] = [
-		{"kind": "Earth", "position": Vector3(-4, 2.0, 0)},
-		{"kind": "Water", "position": Vector3(-1, 2.0, -2)},
-		{"kind": "Metal", "position": Vector3(3, 2.0, 0)},
-		{"kind": "Fire", "position": Vector3(5, 2.0, -3)},
-		{"kind": "Earth", "position": Vector3(0, 2.0, -6)},
-		{"kind": "Water", "position": Vector3(3, 2.0, -7)}
+		{"kind": "Earth", "position": Vector3(-5, 2.0, -2)},
+		{"kind": "Water", "position": Vector3(-2, 2.0, -5)},
+		{"kind": "Metal", "position": Vector3(4, 2.0, -1)},
+		{"kind": "Fire", "position": Vector3(6, 2.0, -5)},
+		{"kind": "Earth", "position": Vector3(-8, 2.0, 5)},
+		{"kind": "Water", "position": Vector3(2, 2.0, 7)},
+		{"kind": "Metal", "position": Vector3(9, 2.0, 4)},
+		{"kind": "Fire", "position": Vector3(-10, 2.0, -7)},
+		{"kind": "Earth", "position": Vector3(11, 2.0, -8)},
+		{"kind": "Water", "position": Vector3(-1, 2.0, 11)},
+		{"kind": "Metal", "position": Vector3(7, 2.0, 10)},
+		{"kind": "Fire", "position": Vector3(-6, 2.0, 9)},
+		{"kind": "Earth", "position": Vector3(0, 2.0, -10)},
+		{"kind": "Water", "position": Vector3(10, 2.0, 0)},
+		{"kind": "Metal", "position": Vector3(-11, 2.0, 1)},
+		{"kind": "Fire", "position": Vector3(3, 2.0, -12)},
+		{"kind": "Earth", "position": Vector3(13, 2.0, 7)},
+		{"kind": "Water", "position": Vector3(-13, 2.0, -3)},
+		{"kind": "Metal", "position": Vector3(1, 2.0, 2)},
+		{"kind": "Fire", "position": Vector3(-3, 2.0, -8)},
+		{"kind": "Earth", "position": Vector3(8, 2.0, -11)},
+		{"kind": "Water", "position": Vector3(-9, 2.0, -11)},
+		{"kind": "Metal", "position": Vector3(12, 2.0, 11)},
+		{"kind": "Fire", "position": Vector3(-12, 2.0, 10)},
+		{"kind": "Earth", "position": Vector3(5, 2.0, 5)},
+		{"kind": "Water", "position": Vector3(-5, 2.0, 3)},
+		{"kind": "Metal", "position": Vector3(0, 2.0, 13)},
+		{"kind": "Fire", "position": Vector3(13, 2.0, -3)},
+		{"kind": "Earth", "position": Vector3(-2, 2.0, 0)},
+		{"kind": "Water", "position": Vector3(3, 2.0, -8)}
 	]
 	for item in starts:
 		spawn_cube(str(item["kind"]), item["position"])
