@@ -14,7 +14,6 @@ var cube_drop_timer := 0.0
 var rng := RandomNumberGenerator.new()
 var discovered_cubes: Dictionary = {}
 var discovered_recipes: Dictionary = {}
-var guardian_is_defeated := false
 const SAVE_PATH := "user://progress.cfg"
 const CUBE_DROP_INTERVAL := 4.0
 const MAX_WORLD_CUBES := 10
@@ -55,9 +54,6 @@ func _ready() -> void:
 	player.name = "Player"
 	players_root.add_child(player)
 	player.global_position = Vector3(0, 1.25, 4)
-	var guardian := get_node_or_null("Island/Guardian") as IslandGuardian
-	if is_instance_valid(guardian):
-		guardian.set_target(player)
 	set_status("Стартовый остров: кубы падают с неба каждые 4 секунды. E — подобрать куб.")
 
 func _setup_input() -> void:
@@ -265,14 +261,10 @@ func _add_crystal_and_guardian(parent: Node3D) -> void:
 	crystal_light.omni_range = 9.0
 	parent.add_child(crystal_light)
 
-	if not guardian_is_defeated:
-		var guardian := CharacterBody3D.new()
-		guardian.set_script(GUARDIAN_SCRIPT)
-		guardian.position = Vector3(-14.0, 1.0, -14.0)
-		parent.add_child(guardian)
-	else:
-		crystal_mat.albedo_color = Color("#82e6a3")
-		crystal_mat.emission = Color("#37d879")
+	var guardian := CharacterBody3D.new()
+	guardian.set_script(GUARDIAN_SCRIPT)
+	guardian.position = Vector3(-13.0, 1.0, -13.0)
+	parent.add_child(guardian)
 
 func _process(delta: float) -> void:
 	cube_drop_timer -= delta
@@ -418,7 +410,6 @@ func _load_progress() -> void:
 	var config := ConfigFile.new()
 	if config.load(SAVE_PATH) != OK:
 		return
-	guardian_is_defeated = bool(config.get_value("world", "guardian_defeated", false))
 	var saved_cubes: Array = config.get_value("discoveries", "cubes", [])
 	for kind in saved_cubes:
 		discovered_cubes[str(kind)] = true
@@ -428,22 +419,12 @@ func _load_progress() -> void:
 
 func _save_progress() -> void:
 	var config := ConfigFile.new()
-	config.set_value("world", "guardian_defeated", guardian_is_defeated)
 	config.set_value("discoveries", "cubes", discovered_cubes.keys())
 	config.set_value("discoveries", "recipes", discovered_recipes.keys())
 	var error := config.save(SAVE_PATH)
 	if error != OK:
 		push_warning("Не удалось сохранить прогресс: %s" % error_string(error))
 
-func on_guardian_defeated(at_position: Vector3) -> void:
-	if guardian_is_defeated:
-		return
-	guardian_is_defeated = true
-	_register_discovery("GuardianCore")
-	var reward := spawn_cube("GuardianCore", at_position + Vector3(0, 1.5, 0))
-	reward.linear_velocity = Vector3.UP * 2.5
-	_save_progress()
-	set_status("СТРАЖ ПОБЕЖДЁН! Кристалл очищен. Получено Ядро Стража. Победа сохранена.")
 
 func _show_cubepedia() -> void:
 	var cube_list: Array[String] = []
