@@ -7,11 +7,17 @@ class_name GameCube
 
 var carried := false
 var merge_locked := false
+var stored_collision_layer := 1
+var stored_collision_mask := 1
 
 func _ready() -> void:
 	name = "Cube_" + cube_kind
 	mass = 1.0
 	gravity_scale = 1.0
+	linear_damp = 0.35
+	angular_damp = 0.8
+	continuous_cd = true
+	max_contacts_reported = 4
 	contact_monitor = true
 	max_contacts_reported = 8
 	body_entered.connect(_on_body_entered)
