@@ -238,10 +238,6 @@ func _get_active_socket() -> Marker3D:
 	return right_hand_socket if active_hand == 1 else left_hand_socket
 
 func _interact_with_cube() -> void:
-	if is_instance_valid(_get_active_cube()):
-		_drop_active_cube(false)
-		return
-
 	var origin := camera.global_position
 	var direction := -camera.global_transform.basis.z
 	var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * PICKUP_DISTANCE)
@@ -256,6 +252,9 @@ func _interact_with_cube() -> void:
 		var root := get_tree().current_scene
 		if root != null and root.has_method("interact_station"):
 			root.call("interact_station", str(target.get_meta("station_type")), self)
+		return
+	if is_instance_valid(_get_active_cube()):
+		_drop_active_cube(false)
 		return
 	if target is GameCube:
 		var cube := target as GameCube
