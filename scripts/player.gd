@@ -54,7 +54,7 @@ func _build_character() -> void:
 	camera_pivot.position = Vector3(0, 1.55, 0)
 	add_child(camera_pivot)
 	camera = Camera3D.new()
-	camera.position = Vector3(0, 0.5, 6.5)
+	camera.position = Vector3(0, 0.35, 4.0)
 	camera.rotation.x = pitch
 	camera.current = true
 	camera_pivot.add_child(camera)
