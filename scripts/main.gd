@@ -21,7 +21,7 @@ const SKY_CUBE_TYPES: Array[String] = ["Earth", "Water", "Metal", "Fire", "Mud",
 var recipes := {
 	"Earth+Water": {"result": "Mud"},
 	"Fire+Metal": {"result": "HotMetal"},
-	"Fire+Earth": {"result": "Lava"},
+	"Earth+Fire": {"result": "Lava"},
 	"Fire+Water": {"result": "Steam"},
 		"Metal+Mud": {"result": "InventoryCore"}
 }
