@@ -11,7 +11,10 @@ const PICKUP_DISTANCE := 4.5
 var camera_pivot: Node3D
 var camera: Camera3D
 var body_mesh: MeshInstance3D
-var first_person := false
+var camera_distance := 4.0
+const CAMERA_MIN_DISTANCE := 0.05
+const CAMERA_MAX_DISTANCE := 4.0
+const CAMERA_ZOOM_STEP := 0.6
 var left_hand_socket: Marker3D
 var right_hand_socket: Marker3D
 var left_cube: GameCube
@@ -160,25 +163,20 @@ func _unhandled_input(event: InputEvent) -> void:
 		rotate_y(-event.relative.x * mouse_sensitivity)
 		pitch = clamp(pitch - event.relative.y * mouse_sensitivity, -0.9, 0.35)
 		camera.rotation.x = pitch
-	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_V:
-		_toggle_camera_mode()
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-
-func _toggle_camera_mode() -> void:
-	first_person = not first_person
-	if first_person:
-		camera.position = Vector3(0, 0.05, 0.05)
-		body_mesh.visible = false
-		_set_status("Вид от первого лица. Нажми V, чтобы вернуться к виду от третьего лица.")
-	else:
-		camera.position = Vector3(0, 0.35, 4.0)
-		body_mesh.visible = true
-		_set_status("Вид от третьего лица. Нажми V, чтобы переключить камеру.")
+	elif event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		elif event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			camera_distance = maxf(CAMERA_MIN_DISTANCE, camera_distance - CAMERA_ZOOM_STEP)
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			camera_distance = minf(CAMERA_MAX_DISTANCE, camera_distance + CAMERA_ZOOM_STEP)
 
 func _physics_process(delta: float) -> void:
+	var camera_target := Vector3(0, lerpf(0.05, 0.35, camera_distance / CAMERA_MAX_DISTANCE), camera_distance)
+	camera.position = camera.position.lerp(camera_target, minf(1.0, delta * 12.0))
+	body_mesh.visible = camera_distance > 0.65
 	dash_cooldown_left = maxf(0.0, dash_cooldown_left - delta)
 	dash_time_left = maxf(0.0, dash_time_left - delta)
 
