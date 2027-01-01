@@ -22,9 +22,20 @@ func _build_shape() -> void:
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3(0.85, 0.85, 0.85)
 	mesh_instance.mesh = mesh
-	var material := StandardMaterial3D.new()
-	material.albedo_color = cube_color
-	material.roughness = 0.65
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://shaders/cube_material.gdshader")
+	material.set_shader_parameter("base_color", cube_color)
+	var glow_color := cube_color.lightened(0.25)
+	material.set_shader_parameter("glow_color", glow_color)
+	var glow_strength := 0.16
+	if cube_kind == "Fire" or cube_kind == "Lava" or cube_kind == "HotMetal":
+		glow_strength = 1.15
+	elif cube_kind == "Steam":
+		glow_strength = 0.28
+	elif cube_kind == "GuardianCore" or cube_kind == "InventoryCore":
+		glow_strength = 0.75
+	material.set_shader_parameter("glow_strength", glow_strength)
+	material.set_shader_parameter("edge_strength", 0.55)
 	mesh_instance.material_override = material
 	add_child(mesh_instance)
 
