@@ -1,20 +1,23 @@
 extends CharacterBody3D
 class_name IslandGuardian
 
+# Guardian protects the Crystal. It is an ally, never a player enemy.
 const MAX_HEALTH := 600.0
 const MOVE_SPEED := 16.0
 const GRAVITY := 18.0
-const DETECT_RADIUS := 15.0
+const DEFENSE_RADIUS := 24.0
 const ATTACK_DISTANCE := 2.8
 const ATTACK_DAMAGE := 40.0
 const ATTACK_INTERVAL := 1.2
-const FLASH_DURATION := 0.14
+const RESPAWN_DELAY := 20.0
 
 var health := MAX_HEALTH
-var target: CharacterBody3D
+var guard_position := Vector3.ZERO
 var attack_timer := 0.0
+var respawn_timer := 0.0
 var flash_timer := 0.0
-var dead := false
+var downed := false
+var enemy_target: Node3D
 var health_label: Label3D
 var armor_material: StandardMaterial3D
 var sword_root: Node3D
@@ -25,62 +28,96 @@ func _ready() -> void:
 	collision_layer = 1
 	collision_mask = 1
 	floor_snap_length = 0.25
+	guard_position = global_position
 	_build_guardian()
 
-func set_target(player: CharacterBody3D) -> void:
-	target = player
-
 func _physics_process(delta: float) -> void:
-	if dead:
+	if downed:
+		respawn_timer -= delta
+		if respawn_timer <= 0.0:
+			_respawn()
 		return
+
 	attack_timer = maxf(0.0, attack_timer - delta)
 	if flash_timer > 0.0:
 		flash_timer = maxf(0.0, flash_timer - delta)
 		if flash_timer == 0.0 and is_instance_valid(armor_material):
 			armor_material.albedo_color = base_armor_color
 
-	if not is_instance_valid(target):
-		velocity.x = move_toward(velocity.x, 0.0, MOVE_SPEED * delta)
-		velocity.z = move_toward(velocity.z, 0.0, MOVE_SPEED * delta)
-		_apply_gravity(delta)
-		move_and_slide()
-		return
-
-	var offset := target.global_position - global_position
-	offset.y = 0.0
-	var distance := offset.length()
-	if distance <= DETECT_RADIUS and distance > ATTACK_DISTANCE:
-		var direction := offset.normalized()
-		velocity.x = direction.x * MOVE_SPEED
-		velocity.z = direction.z * MOVE_SPEED
-		look_at(global_position + direction, Vector3.UP)
-	elif distance <= ATTACK_DISTANCE:
-		velocity.x = move_toward(velocity.x, 0.0, MOVE_SPEED * 3.0 * delta)
-		velocity.z = move_toward(velocity.z, 0.0, MOVE_SPEED * 3.0 * delta)
-		if attack_timer <= 0.0 and target.has_method("take_damage"):
-			_swing_sword()
-			target.call("take_damage", ATTACK_DAMAGE)
-			attack_timer = ATTACK_INTERVAL
+	enemy_target = _find_hostile_target()
+	if is_instance_valid(enemy_target):
+		var offset := enemy_target.global_position - global_position
+		offset.y = 0.0
+		var distance := offset.length()
+		if distance > ATTACK_DISTANCE:
+			var direction := offset.normalized()
+			velocity.x = direction.x * MOVE_SPEED
+			velocity.z = direction.z * MOVE_SPEED
+			if direction.length_squared() > 0.001:
+				look_at(global_position + direction, Vector3.UP)
+		else:
+			velocity.x = move_toward(velocity.x, 0.0, MOVE_SPEED * 3.0 * delta)
+			velocity.z = move_toward(velocity.z, 0.0, MOVE_SPEED * 3.0 * delta)
+			if attack_timer <= 0.0:
+				_attack_hostile()
 	else:
-		velocity.x = move_toward(velocity.x, 0.0, MOVE_SPEED * delta)
-		velocity.z = move_toward(velocity.z, 0.0, MOVE_SPEED * delta)
+		var home_offset := guard_position - global_position
+		home_offset.y = 0.0
+		if home_offset.length() > 0.8:
+			var direction := home_offset.normalized()
+			velocity.x = direction.x * MOVE_SPEED
+			velocity.z = direction.z * MOVE_SPEED
+			look_at(global_position + direction, Vector3.UP)
+		else:
+			velocity.x = move_toward(velocity.x, 0.0, MOVE_SPEED * delta)
+			velocity.z = move_toward(velocity.z, 0.0, MOVE_SPEED * delta)
 
 	_apply_gravity(delta)
 	move_and_slide()
 
+func _find_hostile_target() -> Node3D:
+	var nearest: Node3D
+	var nearest_distance := DEFENSE_RADIUS
+	for candidate in get_tree().get_nodes_in_group("hostile"):
+		if not is_instance_valid(candidate) or not candidate is Node3D:
+			continue
+		if candidate.is_queued_for_deletion():
+			continue
+		var distance := global_position.distance_to(candidate.global_position)
+		if distance < nearest_distance:
+			nearest_distance = distance
+			nearest = candidate as Node3D
+	return nearest
+
+func _attack_hostile() -> void:
+	if not is_instance_valid(enemy_target):
+		return
+	_swing_sword()
+	if enemy_target.has_method("take_damage"):
+		enemy_target.call("take_damage", ATTACK_DAMAGE)
+	attack_timer = ATTACK_INTERVAL
+
 func take_damage(amount: float) -> void:
-	if dead or amount <= 0.0:
+	# Hostile AI may call this. Player cubes never damage allies.
+	if downed or amount <= 0.0:
 		return
 	health = maxf(0.0, health - amount)
 	_update_health_label()
 	_flash(Color("#fff0a6"))
 	if health <= 0.0:
-		dead = true
-		velocity = Vector3.ZERO
-		var root := get_tree().current_scene
-		if root != null and root.has_method("on_guardian_defeated"):
-			root.call("on_guardian_defeated", global_position)
-		queue_free()
+		downed = true
+		respawn_timer = RESPAWN_DELAY
+		visible = false
+		set_physics_process(false)
+
+func _respawn() -> void:
+	health = MAX_HEALTH
+	global_position = guard_position
+	velocity = Vector3.ZERO
+	downed = false
+	visible = true
+	set_physics_process(true)
+	_update_health_label()
 
 func _apply_gravity(delta: float) -> void:
 	if not is_on_floor():
@@ -113,7 +150,6 @@ func _build_guardian() -> void:
 	hilt_material.albedo_color = Color("#4b3428")
 	hilt_material.metallic = 0.45
 
-	# White armor, gray head, dark simple face and red cross.
 	_add_part(Vector3(0, 1.25, 0), Vector3(1.55, 1.75, 0.9), armor_material)
 	_add_part(Vector3(0, 2.42, 0), Vector3(0.82, 0.88, 0.82), head_material)
 	_add_part(Vector3(-0.18, 2.52, -0.425), Vector3(0.09, 0.07, 0.025), face_material)
@@ -121,7 +157,6 @@ func _build_guardian() -> void:
 	_add_part(Vector3(0, 1.32, -0.47), Vector3(0.22, 0.82, 0.045), cross_material)
 	_add_part(Vector3(0, 1.32, -0.50), Vector3(0.78, 0.22, 0.05), cross_material)
 
-	# White limbs with metal plates on arms and legs.
 	_add_part(Vector3(-0.98, 1.25, 0), Vector3(0.48, 1.35, 0.5), armor_material)
 	_add_part(Vector3(0.98, 1.25, 0), Vector3(0.48, 1.35, 0.5), armor_material)
 	_add_part(Vector3(-0.98, 1.35, -0.27), Vector3(0.52, 0.3, 0.12), metal_material)
@@ -131,7 +166,6 @@ func _build_guardian() -> void:
 	_add_part(Vector3(-0.42, 0.38, -0.31), Vector3(0.55, 0.22, 0.12), metal_material)
 	_add_part(Vector3(0.42, 0.38, -0.31), Vector3(0.55, 0.22, 0.12), metal_material)
 
-	# Sword held in the right hand.
 	sword_root = Node3D.new()
 	sword_root.position = Vector3(1.18, 1.05, -0.12)
 	add_child(sword_root)
@@ -190,4 +224,4 @@ func _flash(color: Color) -> void:
 	if not is_instance_valid(armor_material):
 		return
 	armor_material.albedo_color = color
-	flash_timer = FLASH_DURATION
+	flash_timer = 0.14
