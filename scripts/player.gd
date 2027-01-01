@@ -252,6 +252,11 @@ func _interact_with_cube() -> void:
 		return
 
 	var target = hit.collider
+	if target is CollisionObject3D and target.has_meta("station_type"):
+		var root := get_tree().current_scene
+		if root != null and root.has_method("interact_station"):
+			root.call("interact_station", str(target.get_meta("station_type")), self)
+		return
 	if target is GameCube:
 		var cube := target as GameCube
 		if cube.carried or cube.is_queued_for_deletion():
