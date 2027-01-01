@@ -5,6 +5,7 @@ const DASH_SPEED := 13.0
 const DASH_DURATION := 0.18
 const DASH_COOLDOWN := 0.9
 const JUMP_VELOCITY := 5.5
+const MAX_UPWARD_SPEED := 7.0
 const GRAVITY := 18.0
 const PICKUP_DISTANCE := 4.5
 
@@ -34,6 +35,9 @@ var inventory_capacity := 1
 const INVENTORY_MAX_SLOTS := 6
 
 func _ready() -> void:
+	floor_snap_length = 0.3
+	floor_max_angle = deg_to_rad(46.0)
+	safe_margin = 0.02
 	_build_character()
 	_build_inventory()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -197,10 +201,15 @@ func _physics_process(delta: float) -> void:
 	dash_cooldown_left = maxf(0.0, dash_cooldown_left - delta)
 	dash_time_left = maxf(0.0, dash_time_left - delta)
 
-	if not is_on_floor():
+	if is_on_floor():
+		if Input.is_action_just_pressed("jump"):
+			velocity.y = JUMP_VELOCITY
+		else:
+			velocity.y = 0.0
+	else:
 		velocity.y -= GRAVITY * delta
-	elif Input.is_action_just_pressed("jump"):
-		velocity.y = JUMP_VELOCITY
+	# Защита от случайного физического импульса, который мог бы выбросить персонажа вверх.
+	velocity.y = minf(velocity.y, MAX_UPWARD_SPEED)
 
 	var input_vector := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var direction := (global_transform.basis * Vector3(input_vector.x, 0, input_vector.y)).normalized()
