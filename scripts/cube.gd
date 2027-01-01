@@ -7,7 +7,6 @@ class_name GameCube
 
 var carried := false
 var merge_locked := false
-var thrown_by_player := false
 
 func _ready() -> void:
 	name = "Cube_" + cube_kind
@@ -60,9 +59,6 @@ func set_carried(value: bool, hand: Node3D = null) -> void:
 		linear_velocity = Vector3.ZERO
 		angular_velocity = Vector3.ZERO
 
-func mark_thrown_by_player() -> void:
-	thrown_by_player = true
-
 func begin_merge() -> void:
 	merge_locked = true
 	freeze = true
@@ -71,10 +67,6 @@ func begin_merge() -> void:
 
 func _on_body_entered(body: Node) -> void:
 	if carried or merge_locked:
-		return
-	if thrown_by_player and body.has_method("take_damage") and linear_velocity.length() >= 2.0:
-		thrown_by_player = false
-		body.call("take_damage", 20.0)
 		return
 	if not body is GameCube:
 		return
