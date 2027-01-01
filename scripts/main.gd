@@ -87,19 +87,34 @@ func _build_world() -> void:
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
-	sky.sky_material = ProceduralSkyMaterial.new()
+	var sky_material := ProceduralSkyMaterial.new()
+	sky_material.sky_top_color = Color("#244568")
+	sky_material.sky_horizon_color = Color("#a9c5d8")
+	sky_material.ground_bottom_color = Color("#27394b")
+	sky_material.ground_horizon_color = Color("#899eaf")
+	sky_material.sun_angle_max = 18.0
+	sky.sky_material = sky_material
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	environment.ambient_light_energy = 0.8
+	environment.ambient_light_energy = 0.9
+	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	environment.tonemap_exposure = 1.05
 	environment.fog_enabled = true
-	environment.fog_light_color = Color("#a9b8c8")
-	environment.fog_density = 0.009
+	environment.fog_light_color = Color("#a9c0d2")
+	environment.fog_density = 0.006
+	environment.glow_enabled = true
+	environment.glow_intensity = 0.45
+	environment.glow_strength = 0.8
+	environment.glow_bloom = 0.08
 	world_env.environment = environment
 	add_child(world_env)
 
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-52, -28, 0)
-	sun.light_energy = 1.15
+	sun.light_energy = 1.25
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 64.0
+	sun.light_angular_distance = 0.35
 	add_child(sun)
 
 	# Основа острова — массивная квадратная каменная платформа.
@@ -121,22 +136,33 @@ func _build_world() -> void:
 	island.add_child(ground_collision)
 	add_child(island)
 
-	# Каменная мозаика на верхней поверхности.
-	var tile_materials: Array[StandardMaterial3D] = []
-	for color_value in ["#8993a0", "#808b98", "#929ba6", "#778391"]:
-		var tile_material := StandardMaterial3D.new()
-		tile_material.albedo_color = Color(color_value)
-		tile_material.roughness = 1.0
-		tile_materials.append(tile_material)
+	# Каменная мозаика: один MultiMesh вместо 289 отдельных MeshInstance3D.
+	# Это резко сокращает количество draw calls на слабых компьютерах.
+	var tile_mesh := BoxMesh.new()
+	tile_mesh.size = Vector3(2.08, 0.14, 2.08)
+	var tile_material := ShaderMaterial.new()
+	tile_material.shader = preload("res://shaders/island_stone.gdshader")
+	tile_mesh.material = tile_material
+	var tile_multimesh := MultiMesh.new()
+	tile_multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	tile_multimesh.use_colors = true
+	tile_multimesh.mesh = tile_mesh
+	tile_multimesh.instance_count = 17 * 17
+	var tile_colors: Array[Color] = [
+		Color("#8993a0"), Color("#808b98"), Color("#929ba6"), Color("#778391")
+	]
+	var tile_index := 0
 	for x in range(-8, 9):
 		for z in range(-8, 9):
-			var tile := MeshInstance3D.new()
-			var tile_mesh := BoxMesh.new()
-			tile_mesh.size = Vector3(2.08, 0.14, 2.08)
-			tile.mesh = tile_mesh
-			tile.position = Vector3(float(x) * 2.08, 1.04, float(z) * 2.08)
-			tile.material_override = tile_materials[posmod(x * 3 + z * 5, tile_materials.size())]
-			island.add_child(tile)
+			var tile_transform := Transform3D(Basis.IDENTITY, Vector3(float(x) * 2.08, 1.04, float(z) * 2.08))
+			tile_multimesh.set_instance_transform(tile_index, tile_transform)
+			tile_multimesh.set_instance_color(tile_index, tile_colors[posmod(x * 3 + z * 5, tile_colors.size())])
+			tile_index += 1
+	var tile_batch := MultiMeshInstance3D.new()
+	tile_batch.name = "IslandTileBatch"
+	tile_batch.multimesh = tile_multimesh
+	tile_batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	island.add_child(tile_batch)
 
 	# Дополнительные выступающие плиты создают ступенчатый силуэт по краям.
 	var edge_material := StandardMaterial3D.new()
@@ -252,13 +278,15 @@ func _add_crystal_and_guardian(parent: Node3D) -> void:
 	crystal_mesh.size = Vector3(2.4, 4.8, 2.4)
 	crystal.mesh = crystal_mesh
 	crystal.position = Vector3(-10.0, 3.4, -10.0)
-	crystal.material_override = crystal_mat
+	var crystal_shader := ShaderMaterial.new()
+	crystal_shader.shader = preload("res://shaders/crystal.gdshader")
+	crystal.material_override = crystal_shader
 	parent.add_child(crystal)
 	var crystal_light := OmniLight3D.new()
 	crystal_light.position = Vector3(-10.0, 3.5, -10.0)
 	crystal_light.light_color = Color("#4bbdff")
-	crystal_light.light_energy = 1.5
-	crystal_light.omni_range = 9.0
+	crystal_light.light_energy = 1.15
+	crystal_light.omni_range = 7.0
 	parent.add_child(crystal_light)
 
 	var guardian := CharacterBody3D.new()
