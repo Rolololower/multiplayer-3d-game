@@ -53,7 +53,7 @@ func _ready() -> void:
 	var player := PLAYER_SCENE.instantiate() as CharacterBody3D
 	player.name = "Player"
 	players_root.add_child(player)
-	player.global_position = Vector3(0, 1.25, 4)
+	player.global_position = Vector3(0, 2.0, 4)
 	set_status("Стартовый остров: кубы падают с неба каждые 4 секунды. E — подобрать куб.")
 
 func _setup_input() -> void:
