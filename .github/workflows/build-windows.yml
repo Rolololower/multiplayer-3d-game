@@ -1,0 +1,53 @@
+name: Build Windows game
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Godot 4.3
+        run: |
+          curl -L --fail --retry 3 -o godot.zip https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip
+          unzip godot.zip -d godot-bin
+          chmod +x godot-bin/Godot_v4.3-stable_linux.x86_64
+          echo "$PWD/godot-bin" >> "$GITHUB_PATH"
+
+      - name: Install Windows export templates
+        run: |
+          curl -L --fail --retry 3 -o templates.tpz https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.3.stable"
+          unzip -q templates.tpz -d templates-unpacked
+          cp -a templates-unpacked/templates/. "$HOME/.local/share/godot/export_templates/4.3.stable/"
+
+      - name: Import project
+        run: godot --headless --editor --path . --quit
+
+      - name: Export Windows executable
+        run: |
+          mkdir -p build
+          godot --headless --path . --export-release "Windows Desktop" build/CubeIsland.exe
+          test -s build/CubeIsland.exe
+
+      - name: Package game
+        run: |
+          cp README.md build/README.txt
+          cd build
+          zip -r ../CubeIsland-Windows.zip .
+
+      - name: Upload Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: CubeIsland-Windows
+          path: CubeIsland-Windows.zip
+          if-no-files-found: error
+          retention-days: 30
