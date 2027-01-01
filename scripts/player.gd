@@ -10,6 +10,8 @@ const PICKUP_DISTANCE := 4.5
 
 var camera_pivot: Node3D
 var camera: Camera3D
+var body_mesh: MeshInstance3D
+var first_person := false
 var left_hand_socket: Marker3D
 var right_hand_socket: Marker3D
 var left_cube: GameCube
@@ -31,7 +33,7 @@ func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _build_character() -> void:
-	var body_mesh := MeshInstance3D.new()
+	body_mesh = MeshInstance3D.new()
 	var capsule := CapsuleMesh.new()
 	capsule.radius = 0.42
 	capsule.height = 1.8
@@ -158,10 +160,23 @@ func _unhandled_input(event: InputEvent) -> void:
 		rotate_y(-event.relative.x * mouse_sensitivity)
 		pitch = clamp(pitch - event.relative.y * mouse_sensitivity, -0.9, 0.35)
 		camera.rotation.x = pitch
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_V:
+		_toggle_camera_mode()
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+func _toggle_camera_mode() -> void:
+	first_person = not first_person
+	if first_person:
+		camera.position = Vector3(0, 0.05, 0.05)
+		body_mesh.visible = false
+		_set_status("Вид от первого лица. Нажми V, чтобы вернуться к виду от третьего лица.")
+	else:
+		camera.position = Vector3(0, 0.35, 4.0)
+		body_mesh.visible = true
+		_set_status("Вид от третьего лица. Нажми V, чтобы переключить камеру.")
 
 func _physics_process(delta: float) -> void:
 	dash_cooldown_left = maxf(0.0, dash_cooldown_left - delta)
