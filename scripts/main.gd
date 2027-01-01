@@ -374,7 +374,7 @@ func spawn_cube(kind: String, at_position: Vector3) -> GameCube:
 	return cube
 
 
-func interact_station(station_type: String, player: CharacterBody3D) -> void:
+func interact_station(station_type: String, player: Node) -> void:
 	match station_type:
 		"furnace":
 			_use_furnace(player)
@@ -385,9 +385,9 @@ func interact_station(station_type: String, player: CharacterBody3D) -> void:
 		_:
 			set_status("Эта станция пока не работает.")
 
-func _use_furnace(player: CharacterBody3D) -> void:
-	var first: GameCube = player.left_cube
-	var second: GameCube = player.right_cube
+func _use_furnace(player: Node) -> void:
+	var first := player.get("left_cube") as GameCube
+	var second := player.get("right_cube") as GameCube
 	if not is_instance_valid(first) or not is_instance_valid(second):
 		set_status("Для печи нужны два куба — по одному в каждой руке.")
 		return
@@ -398,8 +398,8 @@ func _use_furnace(player: CharacterBody3D) -> void:
 		set_status("Печь не знает, как обработать эту пару. Попробуй другую комбинацию.")
 		return
 	var result_kind := str(recipes[recipe_key]["result"])
-	player.left_cube = null
-	player.right_cube = null
+	player.set("left_cube", null)
+	player.set("right_cube", null)
 	first.begin_merge()
 	second.begin_merge()
 	first.queue_free()
@@ -409,8 +409,9 @@ func _use_furnace(player: CharacterBody3D) -> void:
 	_register_discovery(result_kind, recipe_key)
 	set_status("Печь обработала кубы: получено «%s»." % cube_names.get(result_kind, result_kind))
 
-func _use_researcher(player: CharacterBody3D) -> void:
-	var held: GameCube = player.right_cube if player.active_hand == 1 else player.left_cube
+func _use_researcher(player: Node) -> void:
+	var active_hand := int(player.get("active_hand"))
+	var held := (player.get("right_cube") if active_hand == 1 else player.get("left_cube")) as GameCube
 	if not is_instance_valid(held):
 		set_status("Исследователь: возьми куб в активную руку и нажми E рядом со станцией.")
 		return
