@@ -108,7 +108,8 @@ func take_damage(amount: float) -> void:
 		downed = true
 		respawn_timer = RESPAWN_DELAY
 		visible = false
-		set_physics_process(false)
+		collision_layer = 0
+		collision_mask = 0
 
 func _respawn() -> void:
 	health = MAX_HEALTH
@@ -116,7 +117,8 @@ func _respawn() -> void:
 	velocity = Vector3.ZERO
 	downed = false
 	visible = true
-	set_physics_process(true)
+	collision_layer = 1
+	collision_mask = 1
 	_update_health_label()
 
 func _apply_gravity(delta: float) -> void:
