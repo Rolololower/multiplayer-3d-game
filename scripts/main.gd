@@ -11,6 +11,8 @@ var inventory_label: Label
 var merging := false
 var cube_drop_timer := 0.0
 var rng := RandomNumberGenerator.new()
+var discovered_cubes: Dictionary = {}
+var discovered_recipes: Dictionary = {}
 const CUBE_DROP_INTERVAL := 4.0
 const MAX_WORLD_CUBES := 10
 const SKY_CUBE_TYPES: Array[String] = ["Earth", "Water", "Metal", "Fire", "Mud", "HotMetal", "Lava", "Steam"]
@@ -212,6 +214,18 @@ func _add_named_station(parent: Node3D, at: Vector3, station_name: String, has_f
 	station.position = at
 	parent.add_child(station)
 	_add_industrial_station(station, Vector3.ZERO, has_furnace)
+	var station_body := StaticBody3D.new()
+	station_body.name = station_name.capitalize() + "Interaction"
+	station_body.collision_layer = 2
+	station_body.collision_mask = 0
+	station_body.set_meta("station_type", station_name.to_lower())
+	station_body.position = Vector3(0, 1.0, 0)
+	var station_collision := CollisionShape3D.new()
+	var station_shape := BoxShape3D.new()
+	station_shape.size = Vector3(3.0, 2.0, 2.2)
+	station_collision.shape = station_shape
+	station_body.add_child(station_collision)
+	station.add_child(station_body)
 	var sign := Label3D.new()
 	sign.text = station_name
 	sign.font_size = 32
@@ -359,6 +373,68 @@ func spawn_cube(kind: String, at_position: Vector3) -> GameCube:
 	cube.set_meta("game_root", self)
 	return cube
 
+
+func interact_station(station_type: String, player: CharacterBody3D) -> void:
+	match station_type:
+		"furnace":
+			_use_furnace(player)
+		"researcher":
+			_use_researcher(player)
+		"cubepedia":
+			_show_cubepedia()
+		_:
+			set_status("Эта станция пока не работает.")
+
+func _use_furnace(player: CharacterBody3D) -> void:
+	var first: GameCube = player.left_cube
+	var second: GameCube = player.right_cube
+	if not is_instance_valid(first) or not is_instance_valid(second):
+		set_status("Для печи нужны два куба — по одному в каждой руке.")
+		return
+	var kinds: Array[String] = [first.cube_kind, second.cube_kind]
+	kinds.sort()
+	var recipe_key := "%s+%s" % [kinds[0], kinds[1]]
+	if not recipes.has(recipe_key):
+		set_status("Печь не знает, как обработать эту пару. Попробуй другую комбинацию.")
+		return
+	var result_kind := str(recipes[recipe_key]["result"])
+	player.left_cube = null
+	player.right_cube = null
+	first.begin_merge()
+	second.begin_merge()
+	first.queue_free()
+	second.queue_free()
+	var output := spawn_cube(result_kind, Vector3(-13.0, 3.0, 15.0))
+	output.linear_velocity = Vector3.UP * 1.5
+	_register_discovery(result_kind, recipe_key)
+	set_status("Печь обработала кубы: получено «%s»." % cube_names.get(result_kind, result_kind))
+
+func _use_researcher(player: CharacterBody3D) -> void:
+	var held: GameCube = player.right_cube if player.active_hand == 1 else player.left_cube
+	if not is_instance_valid(held):
+		set_status("Исследователь: возьми куб в активную руку и нажми E рядом со станцией.")
+		return
+	_register_discovery(held.cube_kind)
+	set_status("Исследован куб «%s». Теперь он записан в Cubepedia." % cube_names.get(held.cube_kind, held.cube_kind))
+
+func _register_discovery(kind: String, recipe_key: String = "") -> void:
+	discovered_cubes[kind] = true
+	if not recipe_key.is_empty():
+		discovered_recipes[recipe_key] = true
+
+func _show_cubepedia() -> void:
+	var cube_list: Array[String] = []
+	for kind in discovered_cubes.keys():
+		cube_list.append(str(cube_names.get(kind, kind)))
+	cube_list.sort()
+	var recipe_list: Array[String] = []
+	for key in discovered_recipes.keys():
+		recipe_list.append(str(key).replace("+", " + "))
+	recipe_list.sort()
+	var cubes_text := ", ".join(cube_list) if not cube_list.is_empty() else "пока пусто"
+	var recipes_text := ", ".join(recipe_list) if not recipe_list.is_empty() else "пока нет открытых рецептов"
+	set_status("CUBEPEDIA | Кубы: %s | Рецепты: %s" % [cubes_text, recipes_text])
+
 func try_combine(first: GameCube, second: GameCube) -> void:
 	if merging or not is_instance_valid(first) or not is_instance_valid(second):
 		return
@@ -379,6 +455,7 @@ func try_combine(first: GameCube, second: GameCube) -> void:
 	first.begin_merge()
 	second.begin_merge()
 	var result_kind: String = str(recipes[recipe_key]["result"])
+	_register_discovery(result_kind, recipe_key)
 	var result_position := (first.global_position + second.global_position) * 0.5
 	var inherited_velocity := (first.linear_velocity + second.linear_velocity) * 0.25
 	first.queue_free()
