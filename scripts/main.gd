@@ -2,6 +2,7 @@ extends Node3D
 
 const PLAYER_SCENE := preload("res://scenes/player.tscn")
 const CUBE_SCENE := preload("res://scenes/cube.tscn")
+const GUARDIAN_SCRIPT := preload("res://scripts/guardian.gd")
 const MAX_PLAYERS := 3
 
 var players_root: Node3D
@@ -13,6 +14,8 @@ var cube_drop_timer := 0.0
 var rng := RandomNumberGenerator.new()
 var discovered_cubes: Dictionary = {}
 var discovered_recipes: Dictionary = {}
+var guardian_defeated := false
+const SAVE_PATH := "user://progress.cfg"
 const CUBE_DROP_INTERVAL := 4.0
 const MAX_WORLD_CUBES := 10
 const SKY_CUBE_TYPES: Array[String] = ["Earth", "Water", "Metal", "Fire", "Mud", "HotMetal", "Lava", "Steam"]
@@ -29,18 +32,21 @@ var cube_names := {
 	"Earth": "Земля", "Water": "Вода", "Metal": "Металл",
 	"Fire": "Огонь", "Mud": "Грязь", "HotMetal": "Раскалённый металл",
 	"Lava": "Лава", "Steam": "Пар",
-		"InventoryCore": "Ядро расширения инвентаря"
+		"InventoryCore": "Ядро расширения инвентаря",
+	"GuardianCore": "Ядро Стража"
 }
 var cube_colors := {
 	"Earth": Color("#8b6845"), "Water": Color("#3d9fe8"),
 	"Metal": Color("#aeb8c2"), "Fire": Color("#ef6535"),
 	"Mud": Color("#65513e"), "HotMetal": Color("#f0a34a"),
 	"Lava": Color("#d94a26"), "Steam": Color("#cbdce8"),
-		"InventoryCore": Color("#b48cff")
+		"InventoryCore": Color("#b48cff"),
+	"GuardianCore": Color("#ffcf54")
 }
 
 func _ready() -> void:
 	_setup_input()
+	_load_progress()
 	_build_world()
 	_build_hud()
 	rng.randomize()
@@ -49,6 +55,9 @@ func _ready() -> void:
 	player.name = "Player"
 	players_root.add_child(player)
 	player.global_position = Vector3(0, 1.25, 4)
+	var guardian := get_node_or_null("Island/Guardian") as IslandGuardian
+	if is_instance_valid(guardian):
+		guardian.set_target(player)
 	set_status("Стартовый остров: кубы падают с неба каждые 4 секунды. E — подобрать куб.")
 
 func _setup_input() -> void:
@@ -256,33 +265,14 @@ func _add_crystal_and_guardian(parent: Node3D) -> void:
 	crystal_light.omni_range = 9.0
 	parent.add_child(crystal_light)
 
-	var guardian := Node3D.new()
-	guardian.name = "Guardian"
-	guardian.position = Vector3(-14.0, 1.0, -14.0)
-	parent.add_child(guardian)
-	var armor := StandardMaterial3D.new()
-	armor.albedo_color = Color("#343d50")
-	armor.metallic = 0.65
-	armor.roughness = 0.55
-	var eye_mat := StandardMaterial3D.new()
-	eye_mat.albedo_color = Color("#ff594f")
-	eye_mat.emission_enabled = true
-	eye_mat.emission = Color("#ff251e")
-	eye_mat.emission_energy_multiplier = 2.0
-	_add_station_box(guardian, Vector3(0, 1.4, 0), Vector3(1.7, 2.2, 1.2), armor)
-	_add_station_box(guardian, Vector3(0, 2.75, 0), Vector3(1.25, 1.15, 1.1), armor)
-	_add_station_box(guardian, Vector3(-0.34, 2.85, -0.57), Vector3(0.18, 0.16, 0.08), eye_mat)
-	_add_station_box(guardian, Vector3(0.34, 2.85, -0.57), Vector3(0.18, 0.16, 0.08), eye_mat)
-	_add_station_box(guardian, Vector3(-1.0, 1.25, 0), Vector3(0.55, 1.8, 0.65), armor)
-	_add_station_box(guardian, Vector3(1.0, 1.25, 0), Vector3(0.55, 1.8, 0.65), armor)
-	var guardian_label := Label3D.new()
-	guardian_label.text = "GUARDIAN"
-	guardian_label.font_size = 32
-	guardian_label.pixel_size = 0.008
-	guardian_label.position = Vector3(0, 3.7, 0)
-	guardian_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	guardian_label.modulate = Color("#ff7770")
-	guardian.add_child(guardian_label)
+	if not guardian_defeated:
+		var guardian := CharacterBody3D.new()
+		guardian.set_script(GUARDIAN_SCRIPT)
+		guardian.position = Vector3(-14.0, 1.0, -14.0)
+		parent.add_child(guardian)
+	else:
+		crystal_mat.albedo_color = Color("#82e6a3")
+		crystal_mat.emission = Color("#37d879")
 
 func _process(delta: float) -> void:
 	cube_drop_timer -= delta
@@ -422,6 +412,38 @@ func _register_discovery(kind: String, recipe_key: String = "") -> void:
 	discovered_cubes[kind] = true
 	if not recipe_key.is_empty():
 		discovered_recipes[recipe_key] = true
+	_save_progress()
+
+func _load_progress() -> void:
+	var config := ConfigFile.new()
+	if config.load(SAVE_PATH) != OK:
+		return
+	guardian_defeated = bool(config.get_value("world", "guardian_defeated", false))
+	var saved_cubes: Array = config.get_value("discoveries", "cubes", [])
+	for kind in saved_cubes:
+		discovered_cubes[str(kind)] = true
+	var saved_recipes: Array = config.get_value("discoveries", "recipes", [])
+	for recipe_key in saved_recipes:
+		discovered_recipes[str(recipe_key)] = true
+
+func _save_progress() -> void:
+	var config := ConfigFile.new()
+	config.set_value("world", "guardian_defeated", guardian_defeated)
+	config.set_value("discoveries", "cubes", discovered_cubes.keys())
+	config.set_value("discoveries", "recipes", discovered_recipes.keys())
+	var error := config.save(SAVE_PATH)
+	if error != OK:
+		push_warning("Не удалось сохранить прогресс: %s" % error_string(error))
+
+func guardian_defeated(at_position: Vector3) -> void:
+	if guardian_defeated:
+		return
+	guardian_defeated = true
+	_register_discovery("GuardianCore")
+	var reward := spawn_cube("GuardianCore", at_position + Vector3(0, 1.5, 0))
+	reward.linear_velocity = Vector3.UP * 2.5
+	_save_progress()
+	set_status("СТРАЖ ПОБЕЖДЁН! Кристалл очищен. Получено Ядро Стража. Победа сохранена.")
 
 func _show_cubepedia() -> void:
 	var cube_list: Array[String] = []
