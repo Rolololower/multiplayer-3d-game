@@ -292,7 +292,6 @@ func _drop_active_cube(throw_it: bool) -> void:
 	cube.set_carried(false, null)
 	cube.global_position = _get_active_socket().global_position
 	if throw_it:
-		cube.mark_thrown_by_player()
 		cube.apply_central_impulse(-camera.global_transform.basis.z * 7.0 + Vector3.UP * 2.0)
 		_set_status("Куб выброшен! Попробуйте попасть им в другой куб.")
 	else:
