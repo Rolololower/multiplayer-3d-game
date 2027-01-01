@@ -14,7 +14,7 @@ var cube_drop_timer := 0.0
 var rng := RandomNumberGenerator.new()
 var discovered_cubes: Dictionary = {}
 var discovered_recipes: Dictionary = {}
-var guardian_defeated := false
+var guardian_is_defeated := false
 const SAVE_PATH := "user://progress.cfg"
 const CUBE_DROP_INTERVAL := 4.0
 const MAX_WORLD_CUBES := 10
@@ -265,7 +265,7 @@ func _add_crystal_and_guardian(parent: Node3D) -> void:
 	crystal_light.omni_range = 9.0
 	parent.add_child(crystal_light)
 
-	if not guardian_defeated:
+	if not guardian_is_defeated:
 		var guardian := CharacterBody3D.new()
 		guardian.set_script(GUARDIAN_SCRIPT)
 		guardian.position = Vector3(-14.0, 1.0, -14.0)
@@ -418,7 +418,7 @@ func _load_progress() -> void:
 	var config := ConfigFile.new()
 	if config.load(SAVE_PATH) != OK:
 		return
-	guardian_defeated = bool(config.get_value("world", "guardian_defeated", false))
+	guardian_is_defeated = bool(config.get_value("world", "guardian_defeated", false))
 	var saved_cubes: Array = config.get_value("discoveries", "cubes", [])
 	for kind in saved_cubes:
 		discovered_cubes[str(kind)] = true
@@ -428,17 +428,17 @@ func _load_progress() -> void:
 
 func _save_progress() -> void:
 	var config := ConfigFile.new()
-	config.set_value("world", "guardian_defeated", guardian_defeated)
+	config.set_value("world", "guardian_defeated", guardian_is_defeated)
 	config.set_value("discoveries", "cubes", discovered_cubes.keys())
 	config.set_value("discoveries", "recipes", discovered_recipes.keys())
 	var error := config.save(SAVE_PATH)
 	if error != OK:
 		push_warning("Не удалось сохранить прогресс: %s" % error_string(error))
 
-func guardian_defeated(at_position: Vector3) -> void:
-	if guardian_defeated:
+func on_guardian_defeated(at_position: Vector3) -> void:
+	if guardian_is_defeated:
 		return
-	guardian_defeated = true
+	guardian_is_defeated = true
 	_register_discovery("GuardianCore")
 	var reward := spawn_cube("GuardianCore", at_position + Vector3(0, 1.5, 0))
 	reward.linear_velocity = Vector3.UP * 2.5
