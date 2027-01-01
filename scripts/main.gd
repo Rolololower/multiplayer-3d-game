@@ -9,6 +9,11 @@ var cubes_root: Node3D
 var status_label: Label
 var inventory_label: Label
 var merging := false
+var cube_drop_timer := 0.0
+var rng := RandomNumberGenerator.new()
+const CUBE_DROP_INTERVAL := 4.0
+const MAX_WORLD_CUBES := 10
+const SKY_CUBE_TYPES: Array[String] = ["Earth", "Water", "Metal", "Fire", "Mud", "HotMetal", "Lava", "Steam"]
 
 # Рецепты хранятся в одном направлении: порядок столкновения не важен.
 var recipes := {
@@ -36,12 +41,13 @@ func _ready() -> void:
 	_setup_input()
 	_build_world()
 	_build_hud()
-	_spawn_starting_cubes()
+	rng.randomize()
+	cube_drop_timer = CUBE_DROP_INTERVAL
 	var player := PLAYER_SCENE.instantiate() as CharacterBody3D
 	player.name = "Player"
 	players_root.add_child(player)
 	player.global_position = Vector3(0, 1.25, 4)
-	set_status("Подберите куб клавишей E. Нажмите F, чтобы переключить руку, и подберите второй.")
+	set_status("Стартовый остров: кубы падают с неба каждые 4 секунды. E — подобрать куб.")
 
 func _setup_input() -> void:
 	_add_key_action("move_forward", KEY_W)
@@ -134,9 +140,13 @@ func _build_world() -> void:
 			_add_island_slab(island, Vector3(float(i) * 2.1, 0.62, side * 18.5), Vector3(2.0, 0.75, 1.8), edge_material)
 			_add_island_slab(island, Vector3(side * 18.5, 0.62, float(i) * 2.1), Vector3(1.8, 0.75, 2.0), edge_material)
 
-	# Две небольшие технологические станции на противоположных углах.
-	_add_industrial_station(island, Vector3(-13.0, 1.0, 12.5), true)
-	_add_industrial_station(island, Vector3(12.5, 1.0, -13.0), false)
+	# Три основные станции стартового острова.
+	_add_named_station(island, Vector3(-13.0, 1.0, 12.5), "FURNACE", true, Color("#ff7138"))
+	_add_named_station(island, Vector3(13.0, 1.0, 12.5), "RESEARCHER", false, Color("#55c9ef"))
+	_add_named_station(island, Vector3(13.0, 1.0, -13.0), "CUBEPEDIA", false, Color("#b48cff"))
+
+	# Кристалл и Страж находятся в северо-западной части острова.
+	_add_crystal_and_guardian(island)
 
 	players_root = Node3D.new()
 	players_root.name = "Players"
@@ -196,6 +206,85 @@ func _add_station_box(parent: Node3D, at: Vector3, dimensions: Vector3, material
 	part.material_override = material
 	parent.add_child(part)
 
+
+func _add_named_station(parent: Node3D, at: Vector3, station_name: String, has_furnace: bool, accent: Color) -> void:
+	var station := Node3D.new()
+	station.position = at
+	parent.add_child(station)
+	_add_industrial_station(station, Vector3.ZERO, has_furnace)
+	var sign := Label3D.new()
+	sign.text = station_name
+	sign.font_size = 32
+	sign.pixel_size = 0.008
+	sign.position = Vector3(0, 3.0, 0)
+	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sign.modulate = accent
+	station.add_child(sign)
+
+func _add_crystal_and_guardian(parent: Node3D) -> void:
+	var crystal_mat := StandardMaterial3D.new()
+	crystal_mat.albedo_color = Color("#75d9ff")
+	crystal_mat.emission_enabled = true
+	crystal_mat.emission = Color("#299dff")
+	crystal_mat.emission_energy_multiplier = 1.4
+	crystal_mat.metallic = 0.25
+	var crystal := MeshInstance3D.new()
+	var crystal_mesh := PrismMesh.new()
+	crystal_mesh.size = Vector3(2.4, 4.8, 2.4)
+	crystal.mesh = crystal_mesh
+	crystal.position = Vector3(-10.0, 3.4, -10.0)
+	crystal.material_override = crystal_mat
+	parent.add_child(crystal)
+	var crystal_light := OmniLight3D.new()
+	crystal_light.position = Vector3(-10.0, 3.5, -10.0)
+	crystal_light.light_color = Color("#4bbdff")
+	crystal_light.light_energy = 1.5
+	crystal_light.omni_range = 9.0
+	parent.add_child(crystal_light)
+
+	var guardian := Node3D.new()
+	guardian.name = "Guardian"
+	guardian.position = Vector3(-14.0, 1.0, -14.0)
+	parent.add_child(guardian)
+	var armor := StandardMaterial3D.new()
+	armor.albedo_color = Color("#343d50")
+	armor.metallic = 0.65
+	armor.roughness = 0.55
+	var eye_mat := StandardMaterial3D.new()
+	eye_mat.albedo_color = Color("#ff594f")
+	eye_mat.emission_enabled = true
+	eye_mat.emission = Color("#ff251e")
+	eye_mat.emission_energy_multiplier = 2.0
+	_add_station_box(guardian, Vector3(0, 1.4, 0), Vector3(1.7, 2.2, 1.2), armor)
+	_add_station_box(guardian, Vector3(0, 2.75, 0), Vector3(1.25, 1.15, 1.1), armor)
+	_add_station_box(guardian, Vector3(-0.34, 2.85, -0.57), Vector3(0.18, 0.16, 0.08), eye_mat)
+	_add_station_box(guardian, Vector3(0.34, 2.85, -0.57), Vector3(0.18, 0.16, 0.08), eye_mat)
+	_add_station_box(guardian, Vector3(-1.0, 1.25, 0), Vector3(0.55, 1.8, 0.65), armor)
+	_add_station_box(guardian, Vector3(1.0, 1.25, 0), Vector3(0.55, 1.8, 0.65), armor)
+	var guardian_label := Label3D.new()
+	guardian_label.text = "GUARDIAN"
+	guardian_label.font_size = 32
+	guardian_label.pixel_size = 0.008
+	guardian_label.position = Vector3(0, 3.7, 0)
+	guardian_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	guardian_label.modulate = Color("#ff7770")
+	guardian.add_child(guardian_label)
+
+func _process(delta: float) -> void:
+	cube_drop_timer -= delta
+	if cube_drop_timer > 0.0:
+		return
+	cube_drop_timer = CUBE_DROP_INTERVAL
+	if cubes_root == null or cubes_root.get_child_count() >= MAX_WORLD_CUBES:
+		return
+	var kind := SKY_CUBE_TYPES[rng.randi_range(0, SKY_CUBE_TYPES.size() - 1)]
+	var drop_x := rng.randf_range(-13.0, 13.0)
+	var drop_z := rng.randf_range(-13.0, 13.0)
+	var drop_position := Vector3(drop_x, 13.0, drop_z)
+	var cube := spawn_cube(kind, drop_position)
+	cube.linear_velocity = Vector3(rng.randf_range(-0.6, 0.6), -1.0, rng.randf_range(-0.6, 0.6))
+	set_status("С неба упал куб: %s. На острове: %d/%d." % [cube_names.get(kind, kind), cubes_root.get_child_count(), MAX_WORLD_CUBES])
+
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
@@ -207,11 +296,11 @@ func _build_hud() -> void:
 	layout.add_theme_constant_override("separation", 6)
 	panel.add_child(layout)
 	var title := Label.new()
-	title.text = "CUBE ISLAND — ПРОТОТИП"
+	title.text = "SPAWN ISLAND"
 	title.add_theme_font_size_override("font_size", 20)
 	layout.add_child(title)
 	var controls := Label.new()
-	controls.text = "WASD — движение | Shift — рывок | Space — прыжок\nКолесо мыши — приблизить / отдалить камеру\nE — взять / положить | F — сменить руку | Q — бросить\nG — убрать куб в инвентарь | R — использовать ядро расширения\n1–6 — достать куб"
+	controls.text = "WASD — движение | Shift — рывок | Space — прыжок\nКолесо мыши — приблизить / отдалить камеру\nE — взять / положить | F — сменить руку | Q — бросить\nКуб падает каждые 4 сек. Максимум на острове: 10\nG — инвентарь | R — использовать ядро | 1–6 — слоты"
 	layout.add_child(controls)
 	inventory_label = Label.new()
 	inventory_label.text = "Инвентарь (1/6): 1: — | 2: 🔒 | 3: 🔒 | 4: 🔒 | 5: 🔒 | 6: 🔒"
@@ -223,6 +312,8 @@ func _build_hud() -> void:
 	layout.add_child(status_label)
 
 func _spawn_starting_cubes() -> void:
+	# Стартовые кубы теперь поступают с неба по таймеру.
+	return
 	var starts: Array[Dictionary] = [
 		{"kind": "Earth", "position": Vector3(-5, 2.0, -2)},
 		{"kind": "Water", "position": Vector3(-2, 2.0, -5)},
