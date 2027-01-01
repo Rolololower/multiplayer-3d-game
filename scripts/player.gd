@@ -6,7 +6,13 @@ const DASH_DURATION := 0.18
 const DASH_COOLDOWN := 0.9
 const JUMP_VELOCITY := 5.5
 const MAX_UPWARD_SPEED := 7.0
-const GRAVITY := 18.0
+const GRAVITY := 24.0
+const TERMINAL_VELOCITY := 48.0
+const GROUND_ACCELERATION := 32.0
+const AIR_ACCELERATION := 10.0
+const GROUND_FRICTION := 38.0
+const JUMP_BUFFER_TIME := 0.12
+const COYOTE_TIME := 0.10
 const PICKUP_DISTANCE := 4.5
 
 var camera_pivot: Node3D
@@ -29,6 +35,8 @@ var health := 100.0
 var damage_invulnerability := 0.0
 const MAX_HEALTH := 100.0
 var dash_direction := Vector3.ZERO
+var jump_buffer_left := 0.0
+var coyote_time_left := 0.0
 var inventory_root: Node3D
 var inventory_slots: Array[GameCube] = []
 var inventory_capacity := 1
@@ -140,6 +148,12 @@ func _store_active_cube() -> void:
 		return
 	_set_active_cube(null)
 	cube.set_carried(false, null)
+	cube.stored_collision_layer = cube.collision_layer
+	cube.stored_collision_mask = cube.collision_mask
+	cube.collision_layer = 0
+	cube.collision_mask = 0
+	cube.linear_velocity = Vector3.ZERO
+	cube.angular_velocity = Vector3.ZERO
 	cube.reparent(inventory_root)
 	cube.position = Vector3.ZERO
 	cube.freeze = true
@@ -159,6 +173,8 @@ func _retrieve_inventory_cube(slot_index: int) -> void:
 		_set_status("Этот слот пуст.")
 		return
 	inventory_slots[slot_index] = null
+	cube.collision_layer = cube.stored_collision_layer
+	cube.collision_mask = cube.stored_collision_mask
 	_set_active_cube(cube)
 	cube.visible = true
 	cube.set_carried(true, _get_active_socket())
@@ -201,15 +217,21 @@ func _physics_process(delta: float) -> void:
 	dash_cooldown_left = maxf(0.0, dash_cooldown_left - delta)
 	dash_time_left = maxf(0.0, dash_time_left - delta)
 
-	if is_on_floor():
-		if Input.is_action_just_pressed("jump"):
-			velocity.y = JUMP_VELOCITY
-		else:
-			velocity.y = 0.0
+	if Input.is_action_just_pressed("jump"):
+		jump_buffer_left = JUMP_BUFFER_TIME
 	else:
-		velocity.y -= GRAVITY * delta
-	# Защита от случайного физического импульса, который мог бы выбросить персонажа вверх.
-	velocity.y = minf(velocity.y, MAX_UPWARD_SPEED)
+		jump_buffer_left = maxf(0.0, jump_buffer_left - delta)
+	if is_on_floor():
+		coyote_time_left = COYOTE_TIME
+	else:
+		coyote_time_left = maxf(0.0, coyote_time_left - delta)
+
+	if jump_buffer_left > 0.0 and coyote_time_left > 0.0:
+		velocity.y = JUMP_VELOCITY
+		jump_buffer_left = 0.0
+		coyote_time_left = 0.0
+	else:
+		velocity.y = maxf(velocity.y - GRAVITY * delta, -TERMINAL_VELOCITY)
 
 	var input_vector := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var direction := (global_transform.basis * Vector3(input_vector.x, 0, input_vector.y)).normalized()
@@ -226,11 +248,14 @@ func _physics_process(delta: float) -> void:
 		velocity.x = dash_direction.x * DASH_SPEED
 		velocity.z = dash_direction.z * DASH_SPEED
 	elif direction.length() > 0.01:
-		velocity.x = direction.x * WALK_SPEED
-		velocity.z = direction.z * WALK_SPEED
+		var acceleration := GROUND_ACCELERATION if is_on_floor() else AIR_ACCELERATION
+		var target_velocity := direction * WALK_SPEED
+		velocity.x = move_toward(velocity.x, target_velocity.x, acceleration * delta)
+		velocity.z = move_toward(velocity.z, target_velocity.z, acceleration * delta)
 	else:
-		velocity.x = move_toward(velocity.x, 0.0, WALK_SPEED * 7.0 * delta)
-		velocity.z = move_toward(velocity.z, 0.0, WALK_SPEED * 7.0 * delta)
+		var friction := GROUND_FRICTION if is_on_floor() else GROUND_ACCELERATION * 0.25
+		velocity.x = move_toward(velocity.x, 0.0, friction * delta)
+		velocity.z = move_toward(velocity.z, 0.0, friction * delta)
 	move_and_slide()
 
 	if Input.is_action_just_pressed("switch_hand"):
